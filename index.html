@@ -882,8 +882,6 @@ function toggleHW(btn){
   var body=btn.nextElementSibling;
   var open=!body.hidden;
   body.hidden=open;
-  var media=btn.closest('.band').querySelector('.rail-media');
-  if(media) media.hidden=open;
   btn.setAttribute('aria-expanded', open ? 'false' : 'true');
   refresh();
   if(window.measureLinks) measureLinks();
@@ -894,6 +892,8 @@ function toggleWeek(btn){
   if(!body || !body.classList.contains('week-body')) return;
   var open=!body.hidden;
   body.hidden=open;
+  var media=btn.closest('.band').querySelector('.rail-media');
+  if(media) media.hidden=open;
   btn.setAttribute('aria-expanded', open ? 'false' : 'true');
   setBtnLabel(btn, open ? 'Show week' : 'Hide week');
   refresh();
