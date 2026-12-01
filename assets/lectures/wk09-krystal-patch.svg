@@ -1,0 +1,457 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 600" id="patchSvg"><style><![CDATA[@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Grotesk:wght@700&display=swap');
+        /* TRACTOR BEAM ANIMATIONS */
+        @keyframes beamPulse {
+            0%, 100% { opacity: 0.55; }
+            50% { opacity: 0.95; filter: drop-shadow(0 0 15px rgba(250, 219, 49, 0.8)); }
+        }
+
+        @keyframes ringScanDown {
+            0% { transform: translateY(-40px) scaleX(0.7); opacity: 0; }
+            20% { opacity: 0.9; }
+            80% { opacity: 0.9; }
+            100% { transform: translateY(140px) scaleX(1.3); opacity: 0; }
+        }
+
+        @keyframes rayShift {
+            0% { stroke-dashoffset: 0; }
+            100% { stroke-dashoffset: -32; }
+        }
+
+        .anim-beam-cone {
+            animation: beamPulse 2.5s infinite ease-in-out;
+            transform-origin: top center;
+        }
+
+        .anim-ring-1 {
+            animation: ringScanDown 3s infinite linear;
+            transform-origin: center;
+        }
+
+        .anim-ring-2 {
+            animation: ringScanDown 3s infinite linear 1s;
+            transform-origin: center;
+        }
+
+        .anim-ring-3 {
+            animation: ringScanDown 3s infinite linear 2s;
+            transform-origin: center;
+        }
+
+        .anim-beam-rays {
+            stroke-dasharray: 8 8;
+            animation: rayShift 1.2s infinite linear;
+        }
+
+        /* Star Twinkle Keyframe Animations */
+        @keyframes starTwinkleFast {
+            0%, 100% { opacity: 0.2; transform: scale(0.8); }
+            50% { opacity: 1; transform: scale(1.3); }
+        }
+        @keyframes starTwinkleSlow {
+            0%, 100% { opacity: 0.9; transform: scale(1.1); }
+            50% { opacity: 0.3; transform: scale(0.7); }
+        }
+        .twinkle-fast { animation: starTwinkleFast 2.2s infinite ease-in-out; transform-origin: center; }
+        .twinkle-slow { animation: starTwinkleSlow 3.8s infinite ease-in-out; transform-origin: center; }
+
+        /* Animated Flying Asteroids / Meteors */
+        @keyframes asteroidFly1 {
+            0% { transform: translate(0, 0) scale(0.6); opacity: 0; }
+            15% { opacity: 1; }
+            85% { opacity: 1; }
+            100% { transform: translate(-380px, 280px) scale(1.1); opacity: 0; }
+        }
+
+        @keyframes asteroidFly2 {
+            0% { transform: translate(0, 0) scale(0.5); opacity: 0; }
+            20% { opacity: 1; }
+            80% { opacity: 1; }
+            100% { transform: translate(-420px, 240px) scale(1.2); opacity: 0; }
+        }
+
+        .anim-asteroid-1 { animation: asteroidFly1 4.5s infinite linear; }
+        .anim-asteroid-2 { animation: asteroidFly2 6.2s infinite linear 2s; }]]></style>
+                    <defs>
+                        <!-- Outer Border Glow Filter -->
+                        <filter id="outerNeonGlowFilter" x="-20%" y="-20%" width="140%" height="140%">
+                            <feGaussianBlur stdDeviation="12" result="blur" id="feGlowBlur"></feGaussianBlur>
+                            <feMerge>
+                                <feMergeNode in="blur"></feMergeNode>
+                                <feMergeNode in="SourceGraphic"></feMergeNode>
+                            </feMerge>
+                        </filter>
+
+                        <!-- Star Glow Filter -->
+                        <filter id="starGlow" x="-50%" y="-50%" width="200%" height="200%">
+                            <feGaussianBlur stdDeviation="1.5" result="blur"></feGaussianBlur>
+                            <feMerge>
+                                <feMergeNode in="blur"></feMergeNode>
+                                <feMergeNode in="SourceGraphic"></feMergeNode>
+                            </feMerge>
+                        </filter>
+
+                        <!-- HIGH-FIDELITY REALISTIC TEXTURE BUMP & LIGHTING FILTERS -->
+                        <filter id="filterEmbroidered" x="-10%" y="-10%" width="120%" height="120%">
+                            <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" result="noise"></feTurbulence>
+                            <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.8 0" in="noise" result="alphaNoise"></feColorMatrix>
+                            <feDisplacementMap in="SourceGraphic" in2="alphaNoise" scale="3" xChannelSelector="R" yChannelSelector="G" result="displaced"></feDisplacementMap>
+                            <feDiffuseLighting in="alphaNoise" lighting-color="#ffffff" surfaceScale="2" diffuseConstant="1.2" result="light">
+                                <feDistantLight azimuth="45" elevation="60"></feDistantLight>
+                            </feDiffuseLighting>
+                            <feBlend mode="multiply" in="light" in2="displaced" result="textured"></feBlend>
+                        </filter>
+
+                        <filter id="filterLeather" x="-10%" y="-10%" width="120%" height="120%">
+                            <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="4" result="grain"></feTurbulence>
+                            <feDiffuseLighting in="grain" lighting-color="#e2e8f0" surfaceScale="2.5" result="light">
+                                <feDistantLight azimuth="210" elevation="40"></feDistantLight>
+                            </feDiffuseLighting>
+                            <feBlend mode="overlay" in="light" in2="SourceGraphic"></feBlend>
+                        </filter>
+
+                        <!-- HIGH-CONTRAST PATTERN OVERLAYS -->
+                        <pattern id="patEmbroidered" width="8" height="8" patternUnits="userSpaceOnUse">
+                            <line x1="0" y1="0" x2="8" y2="8" stroke="#ffffff" stroke-width="1.2" opacity="0.25"></line>
+                            <line x1="8" y1="0" x2="0" y2="8" stroke="#000000" stroke-width="1.2" opacity="0.3"></line>
+                        </pattern>
+
+                        <pattern id="patCanvas" width="12" height="12" patternUnits="userSpaceOnUse">
+                            <circle cx="3" cy="3" r="1.5" fill="#000" opacity="0.25"></circle>
+                            <circle cx="9" cy="9" r="1.5" fill="#fff" opacity="0.2"></circle>
+                            <circle cx="6" cy="11" r="1" fill="#000" opacity="0.2"></circle>
+                        </pattern>
+
+                        <!-- Cosmic Deep Space Nebulas -->
+                        <radialGradient id="nebulaMagenta" cx="40%" cy="40%" r="60%">
+                            <stop offset="0%" stop-color="#ec4899" stop-opacity="0.85"></stop>
+                            <stop offset="50%" stop-color="#8b5cf6" stop-opacity="0.45"></stop>
+                            <stop offset="100%" stop-color="#020617" stop-opacity="0"></stop>
+                        </radialGradient>
+
+                        <radialGradient id="nebulaCyan" cx="60%" cy="50%" r="50%">
+                            <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.8"></stop>
+                            <stop offset="60%" stop-color="#3b82f6" stop-opacity="0.35"></stop>
+                            <stop offset="100%" stop-color="#020617" stop-opacity="0"></stop>
+                        </radialGradient>
+
+                        <!-- Starburst Glows -->
+                        <radialGradient id="starburstGlow" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stop-color="#ffffff" stop-opacity="1"></stop>
+                            <stop offset="30%" stop-color="#38bdf8" stop-opacity="0.8"></stop>
+                            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"></stop>
+                        </radialGradient>
+
+                        <!-- Tractor Beam Glow Gradient -->
+                        <linearGradient id="beamGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#fadb31" stop-opacity="0.85"></stop>
+                            <stop offset="100%" stop-color="#fadb31" stop-opacity="0.1"></stop>
+                        </linearGradient>
+
+                        <!-- Asteroid Tail Gradient -->
+                        <linearGradient id="asteroidTailGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#f97316" stop-opacity="0.9"></stop>
+                            <stop offset="50%" stop-color="#f2a900" stop-opacity="0.5"></stop>
+                            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"></stop>
+                        </linearGradient>
+
+                        <!-- Inner Banner Text Arc Paths (For Circular Shape) -->
+                        <path id="textPathTop" d="M 35, 300 A 265, 265 0 0, 1 565, 300"></path>
+                        <path id="textPathBottom" d="M 35, 300 A 265, 265 0 0, 0 565, 300"></path>
+                    </defs>
+
+                    <!-- TARGET TEXTURED CONTENT GROUP -->
+                    <g id="svgTexturedContentGroup" filter="url(#filterEmbroidered)">
+                        <!-- Dynamic Outer Shape Background (Circle or Square) -->
+                        <rect x="5" y="5" width="590" height="590" rx="295" ry="295" fill="#020617" id="svgBgShape"></rect>
+
+                        <!-- Cosmic Volumetric Space Background -->
+                        <g id="svgSpaceBg">
+                            <ellipse cx="430" cy="190" rx="150" ry="120" fill="url(#nebulaMagenta)" class="nebula-cloud" opacity="0.75" id="nebulaCloud1"></ellipse>
+                            <ellipse cx="170" cy="370" rx="140" ry="110" fill="url(#nebulaCyan)" class="nebula-cloud" opacity="0.75" id="nebulaCloud2"></ellipse>
+                            
+                            <!-- Dust Filament Lines -->
+                            <path d="M 370,110 Q 450,150 520,120" fill="none" stroke="#f472b6" stroke-width="3" opacity="0.4"></path>
+                            <path d="M 80,340 Q 150,410 230,360" fill="none" stroke="#38bdf8" stroke-width="3" opacity="0.4"></path>
+
+                            <!-- Realistic Stellar Star Field -->
+                            <g id="realisticStars">
+                                <circle cx="110" cy="120" r="0.8" fill="#ffffff" opacity="0.7"></circle>
+                                <circle cx="160" cy="80" r="1.1" fill="#93c5fd" opacity="0.9"></circle>
+                                <circle cx="210" cy="140" r="0.6" fill="#ffffff" opacity="0.6"></circle>
+                                <circle cx="280" cy="90" r="1.2" fill="#fef08a" opacity="0.8"></circle>
+                                <circle cx="340" cy="110" r="0.7" fill="#ffffff" opacity="0.5"></circle>
+                                <circle cx="390" cy="75" r="1.4" fill="#60a5fa" opacity="0.9" class="twinkle-fast"></circle>
+                                <circle cx="440" cy="130" r="0.9" fill="#fca5a5" opacity="0.8"></circle>
+                                <circle cx="490" cy="95" r="1.1" fill="#ffffff" opacity="0.8" class="twinkle-slow"></circle>
+
+                                <circle cx="85" cy="220" r="1.3" fill="#60a5fa" opacity="0.85" class="twinkle-slow"></circle>
+                                <circle cx="140" cy="250" r="0.7" fill="#ffffff" opacity="0.6"></circle>
+                                <circle cx="460" cy="210" r="1.5" fill="#fef08a" opacity="0.9" class="twinkle-fast"></circle>
+                                <circle cx="510" cy="260" r="0.8" fill="#ffffff" opacity="0.7"></circle>
+
+                                <circle cx="90" cy="360" r="1.0" fill="#93c5fd" opacity="0.8" class="twinkle-fast"></circle>
+                                <circle cx="150" cy="420" r="0.8" fill="#ffffff" opacity="0.5"></circle>
+                                <circle cx="200" cy="460" r="1.2" fill="#fca5a5" opacity="0.85"></circle>
+                                <circle cx="260" cy="480" r="0.6" fill="#ffffff" opacity="0.6"></circle>
+                                <circle cx="360" cy="470" r="1.3" fill="#fef08a" opacity="0.9" class="twinkle-slow"></circle>
+                                <circle cx="420" cy="440" r="0.9" fill="#60a5fa" opacity="0.8"></circle>
+                                <circle cx="480" cy="430" r="1.1" fill="#ffffff" opacity="0.7" class="twinkle-fast"></circle>
+                            </g>
+
+                            <!-- Diffraction Spike Major Stars -->
+                            <g filter="url(#starGlow)" class="twinkle-slow">
+                                <g transform="translate(180, 110)">
+                                    <ellipse cx="0" cy="0" rx="12" ry="1.2" fill="#ffffff"></ellipse>
+                                    <ellipse cx="0" cy="0" rx="1.2" ry="12" fill="#ffffff"></ellipse>
+                                    <circle cx="0" cy="0" r="2.5" fill="#ffffff"></circle>
+                                    <circle cx="0" cy="0" r="4.5" fill="#93c5fd" opacity="0.5"></circle>
+                                </g>
+
+                                <g transform="translate(470, 140)">
+                                    <ellipse cx="0" cy="0" rx="16" ry="1.5" fill="#ffffff"></ellipse>
+                                    <ellipse cx="0" cy="0" rx="1.5" ry="16" fill="#ffffff"></ellipse>
+                                    <circle cx="0" cy="0" r="3" fill="#ffffff"></circle>
+                                    <circle cx="0" cy="0" r="6" fill="#38bdf8" opacity="0.6"></circle>
+                                </g>
+
+                                <g transform="translate(440, 390)">
+                                    <ellipse cx="0" cy="0" rx="10" ry="1" fill="#ffffff"></ellipse>
+                                    <ellipse cx="0" cy="0" rx="1" ry="10" fill="#ffffff"></ellipse>
+                                    <circle cx="0" cy="0" r="2" fill="#ffffff"></circle>
+                                    <circle cx="0" cy="0" r="4" fill="#fef08a" opacity="0.6"></circle>
+                                </g>
+                            </g>
+
+                            <!-- POP SPACE ELEMENTS (Ringed Planet & Satellite) -->
+                            <g id="popSwirlGalaxy" transform="translate(130, 120) scale(0.75)">
+                                <path d="M 0,0 C 30,-30 70,0 40,40 C 10,70 -40,30 -30,-20 C -20,-60 50,-70 80,-20 C 100,20 60,80 0,80" fill="none" stroke="#a855f7" stroke-width="8" stroke-linecap="round"></path>
+                                <path d="M 0,0 C 20,-20 50,0 30,30 C 10,50 -20,20 -15,-10" fill="none" stroke="#e9d5ff" stroke-width="4" stroke-linecap="round"></path>
+                                <polygon points="60,-40 64,-30 74,-26 64,-22 60,-12 56,-22 46,-26 56,-30" fill="#fbbf24"></polygon>
+                            </g>
+
+                            <g id="popGreenPlanet" transform="translate(430, 180) scale(0.85)">
+                                <circle cx="0" cy="0" r="42" fill="#4ade80" stroke="#166534" stroke-width="3"></circle>
+                                <path d="M -15,-20 C -5,-30 20,-10 15,10" fill="none" stroke="#86efac" stroke-width="5" stroke-linecap="round"></path>
+                                <ellipse cx="0" cy="0" rx="75" ry="16" fill="none" stroke="#c084fc" stroke-width="8" transform="rotate(-18)"></ellipse>
+                            </g>
+
+                            <g id="popRocket" transform="translate(480, 290) rotate(-25) scale(0.75)" style="display: none;">
+                                <path d="M 0,-45 C 20,-20 20,20 18,35 L -18,35 C -20,20 -20,-20 0,-45 Z" fill="#a855f7" stroke="#581c87" stroke-width="3"></path>
+                                <circle cx="0" cy="-5" r="10" fill="#fef08a" stroke="#ca8a04" stroke-width="2"></circle>
+                                <path d="M -18,15 L -35,38 L -18,35 Z" fill="#ec4899"></path>
+                                <path d="M 18,15 L 35,38 L 18,35 Z" fill="#ec4899"></path>
+                                <path d="M -12,35 C -15,55 0,75 0,75 C 0,75 15,55 12,35 Z" fill="#fb923c"></path>
+                                <path d="M -6,35 C -8,48 0,60 0,60 C 0,60 8,48 6,35 Z" fill="#fef08a"></path>
+                            </g>
+
+                            <g id="popSatellite" transform="translate(160, 240) rotate(20) scale(0.7)">
+                                <rect x="-12" y="-12" width="24" height="24" fill="#cbd5e1" stroke="#475569" stroke-width="2" rx="3"></rect>
+                                <rect x="-55" y="-8" width="35" height="16" fill="#38bdf8" stroke="#0284c7" stroke-width="2"></rect>
+                                <rect x="20" y="-8" width="35" height="16" fill="#38bdf8" stroke="#0284c7" stroke-width="2"></rect>
+                                <path d="M 0,12 L 0,25 M -12,25 A 12,12 0 0,0 12,25" fill="none" stroke="#cbd5e1" stroke-width="2"></path>
+                            </g>
+
+                            <!-- ANIMATED FLYING ASTEROIDS / METEORS -->
+                            <g id="animatedAsteroids">
+                                <g transform="translate(490, 80)" class="anim-asteroid-1" id="asteroidVar1">
+                                    <polygon points="0,0 80,-40 60,-10" fill="url(#asteroidTailGrad)"></polygon>
+                                    <line x1="0" y1="0" x2="110" y2="-55" stroke="#f97316" stroke-width="2" stroke-linecap="round"></line>
+                                    <polygon points="-6,-4 2,-8 8,-2 6,6 -2,8 -8,2" fill="#78716c" stroke="#f97316" stroke-width="1.5"></polygon>
+                                    <circle cx="-1" cy="-1" r="1.5" fill="#44403c"></circle>
+                                </g>
+
+                                <g transform="translate(420, 50)" class="anim-asteroid-2" id="asteroidVar2">
+                                    <polygon points="0,0 90,-30 70,-5" fill="url(#asteroidTailGrad)"></polygon>
+                                    <line x1="0" y1="0" x2="130" y2="-42" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"></line>
+                                    <polygon points="-8,-2 0,-7 7,-4 5,5 -3,7 -7,3" fill="#a8a29e" stroke="#38bdf8" stroke-width="1.5"></polygon>
+                                </g>
+                            </g>
+                        </g>
+
+                        <!-- FLOATING MOON (Hidden by default in this variation preset) -->
+                        <g id="moonGroup" transform="translate(130, 150)" style="display: none;">
+                            <circle cx="0" cy="0" r="48" fill="#e2e8f0" stroke="#94a3b8" stroke-width="3"></circle>
+                            <circle cx="-14" cy="-10" r="11" fill="#cbd5e1" stroke="#64748b" stroke-width="2"></circle>
+                            <circle cx="-11" cy="-8" r="7" fill="#94a3b8"></circle>
+                            <circle cx="16" cy="14" r="12" fill="#cbd5e1" stroke="#64748b" stroke-width="2"></circle>
+                            <circle cx="18" cy="16" r="8" fill="#94a3b8"></circle>
+                            <circle cx="-7" cy="20" r="8" fill="#cbd5e1" stroke="#64748b" stroke-width="1.5"></circle>
+                            <circle cx="16" cy="-16" r="6" fill="#cbd5e1" stroke="#64748b" stroke-width="1.5"></circle>
+                        </g>
+
+                        <!-- BOTTOM CRATERED MOON TERRAIN - SMOOTH ROUNDED SPHERICAL DOME -->
+                        <g id="bottomMoonTerrain">
+                            <!-- Large Circular Lunar Dome Surface -->
+                            <path d="M 15,580 Q 300,320 585,580 L 585,610 L 15,610 Z" fill="#a3a3a3" stroke="#525252" stroke-width="4"></path>
+                            <!-- Smooth Lunar Rim Highlight Arc -->
+                            <path d="M 35,565 Q 300,335 565,565" fill="none" stroke="#d4d4d4" stroke-width="7" stroke-linecap="round"></path>
+
+                            <!-- Spherical Depth Shadow Arc -->
+                            <path d="M 25,580 Q 300,360 575,580" fill="none" stroke="#737373" stroke-width="18" opacity="0.3"></path>
+
+                            <!-- Craters Positioned naturally on Curvature -->
+                            <ellipse cx="140" cy="495" rx="26" ry="18" fill="#737373" stroke="#404040" stroke-width="2" transform="rotate(-12 140 495)"></ellipse>
+                            <ellipse cx="132" cy="490" rx="16" ry="11" fill="#525252" transform="rotate(-12 132 490)"></ellipse>
+
+                            <ellipse cx="440" cy="505" rx="32" ry="22" fill="#737373" stroke="#404040" stroke-width="2" transform="rotate(14 440 505)"></ellipse>
+                            <ellipse cx="450" cy="500" rx="18" ry="12" fill="#525252" transform="rotate(14 450 500)"></ellipse>
+
+                            <ellipse cx="290" cy="455" rx="22" ry="13" fill="#737373" stroke="#404040" stroke-width="2"></ellipse>
+                            <ellipse cx="290" cy="452" rx="14" ry="8" fill="#525252"></ellipse>
+
+                            <ellipse cx="210" cy="520" rx="16" ry="10" fill="#737373" opacity="0.8"></ellipse>
+                            <ellipse cx="370" cy="530" rx="19" ry="12" fill="#737373" opacity="0.8"></ellipse>
+                        </g>
+
+                        <!-- Curved Planet Horizon Variant -->
+                        <g id="planetHorizonTerrain" style="display: none;">
+                            <path d="M 15,580 Q 300,300 585,580 L 585,610 L 15,610 Z" fill="#3b82f6" stroke="#93c5fd" stroke-width="3"></path>
+                            <path d="M 25,565 Q 300,312 575,565" fill="none" stroke="#60a5fa" stroke-width="6" opacity="0.85"></path>
+                        </g>
+
+                        <!-- ANIMATED TRACTOR BEAM CONE & PULSING SCAN RINGS -->
+                        <g id="tractorBeamContainer">
+                            <!-- Animated Pulsing Cone Body -->
+                            <polygon points="210,220 390,220 500,480 100,480" fill="url(#beamGradient)" id="svgBeamPolygon" opacity="0.6" class="anim-beam-cone"></polygon>
+                            
+                            <!-- Downward Scanning Energy Rings -->
+                            <g id="beamRingsGroup" stroke="#ffffff" stroke-width="2.5" fill="none">
+                                <ellipse cx="300" cy="270" rx="55" ry="14" class="anim-ring-1"></ellipse>
+                                <ellipse cx="300" cy="270" rx="55" ry="14" class="anim-ring-2"></ellipse>
+                                <ellipse cx="300" cy="270" rx="55" ry="14" class="anim-ring-3"></ellipse>
+                            </g>
+
+                            <!-- Animated Pulsing Rays -->
+                            <g stroke="#fef08a" stroke-width="2" opacity="0.75" id="beamLines" class="anim-beam-rays">
+                                <line x1="240" y1="220" x2="140" y2="480"></line>
+                                <line x1="270" y1="220" x2="220" y2="480"></line>
+                                <line x1="300" y1="220" x2="300" y2="480"></line>
+                                <line x1="330" y1="220" x2="380" y2="480"></line>
+                                <line x1="360" y1="220" x2="460" y2="480"></line>
+                            </g>
+                        </g>
+
+                        <!-- UFO WITH BEARCAT & ALIEN CO-PILOTS INSIDE DOME -->
+                        <g id="ufoGroup" transform="translate(300, 205)">
+                            <path d="M -65,-5 C -65,-80 65,-80 65,-5 Z" fill="#a5f3fc" opacity="0.7" stroke="#0891b2" stroke-width="3"></path>
+
+                            <!-- Single Pilot Dome -->
+                            <g id="singlePilotDome" style="display: none;">
+                                <g transform="translate(0, -24)">
+                                    <path d="M -22,-20 C -22,-38 22,-38 22,-20 C 22,-2 10,12 0,12 C -10,12 -22,-2 -22,-20 Z" fill="#cbd5e1" stroke="#475569" stroke-width="2"></path>
+                                    <ellipse cx="-11" cy="-14" rx="6.5" ry="9" fill="#0f172a"></ellipse>
+                                    <ellipse cx="11" cy="-14" rx="6.5" ry="9" fill="#0f172a"></ellipse>
+                                    <circle cx="-13" cy="-17" r="2.2" fill="#fff"></circle>
+                                    <circle cx="9" cy="-17" r="2.2" fill="#fff"></circle>
+                                    <path d="M -22,10 L 22,10 L 26,30 L -26,30 Z" fill="#2563eb" stroke="#1d4ed8" stroke-width="2"></path>
+                                </g>
+                            </g>
+
+                            <!-- Dual Co-Pilots: Waving Alien & Baruch Bearcat -->
+                            <g id="dualPilotDome">
+                                <!-- Waving Alien Pilot (Left) -->
+                                <g transform="translate(-18, -22) scale(0.65)">
+                                    <path d="M 0,5 C -8,18 -12,30 -12,42 L 12,42 C 12,30 8,18 0,5 Z" fill="#22c55e" stroke="#15803d" stroke-width="2"></path>
+                                    <path d="M -8,18 Q -20,10 -22,-5" fill="none" stroke="#22c55e" stroke-width="4" stroke-linecap="round"></path>
+                                    <circle cx="-22" cy="-7" r="2.5" fill="#22c55e"></circle>
+                                    <path d="M -16,-18 C -16,-34 16,-34 16,-18 C 16,-6 8,5 0,5 C -8,5 -16,-6 -16,-18 Z" fill="#22c55e" stroke="#15803d" stroke-width="2"></path>
+                                    <ellipse cx="-7" cy="-16" rx="5" ry="7" fill="#0f172a"></ellipse>
+                                    <ellipse cx="7" cy="-16" rx="5" ry="7" fill="#0f172a"></ellipse>
+                                </g>
+                                <!-- Baruch Bearcat Co-Pilot (Right) -->
+                                <g transform="translate(15, -18) scale(0.55)">
+                                    <path d="M -18,-10 L 18,-10 L 14,28 L -14,28 Z" fill="#2563eb" stroke="#1d4ed8" stroke-width="2.5"></path>
+                                    <circle cx="0" cy="0" r="18" fill="#e2e8f0" stroke="#334155" stroke-width="2"></circle>
+                                    <polygon points="-12,-10 -20,-22 -6,-16" fill="#e2e8f0" stroke="#334155" stroke-width="1.5"></polygon>
+                                    <polygon points="12,-10 20,-22 6,-16" fill="#e2e8f0" stroke="#334155" stroke-width="1.5"></polygon>
+                                    <ellipse cx="0" cy="3" rx="7" ry="5" fill="#ffffff"></ellipse>
+                                    <polygon points="-2,0 2,0 0,3" fill="#ef4444"></polygon>
+                                </g>
+                            </g>
+
+                            <ellipse cx="0" cy="0" rx="125" ry="28" fill="#f59e0b" stroke="#b45309" stroke-width="4" id="ufoOuterRim"></ellipse>
+                            <ellipse cx="0" cy="6" rx="100" ry="15" fill="#fbbf24" stroke="#d97706" stroke-width="2"></ellipse>
+                            <path d="M -125,0 C -125,24 125,24 125,0 Z" fill="#d97706" stroke="#92400e" stroke-width="3"></path>
+
+                            <circle cx="-80" cy="8" r="4" fill="#ffffff"></circle>
+                            <circle cx="-50" cy="11" r="4" fill="#ffffff"></circle>
+                            <circle cx="-20" cy="12" r="4" fill="#ffffff"></circle>
+                            <circle cx="0" cy="13" r="4" fill="#ffffff"></circle>
+                            <circle cx="20" cy="12" r="4" fill="#ffffff"></circle>
+                            <circle cx="50" cy="11" r="4" fill="#ffffff"></circle>
+                            <circle cx="80" cy="8" r="4" fill="#ffffff"></circle>
+                        </g>
+
+                        <!-- Baruch Bearcat Mascot -->
+                        <g id="bearcatGroup" transform="translate(300, 365)">
+                            <g id="bearcatTransform" transform="scale(1)">
+                                <g transform="rotate(-25)">
+                                    <path d="M -30,20 C -50,30 -60,10 -70,15" fill="none" stroke="#e2e8f0" stroke-width="9" stroke-linecap="round"></path>
+                                    <path d="M 10,25 C 25,45 35,55 50,52 C 55,50 58,42 50,38 C 40,35 25,20 15,15" fill="#cbd5e1" stroke="#334155" stroke-width="2.5"></path>
+                                    <path d="M -15,25 C -25,48 -35,58 -18,65 C -8,68 0,55 -5,35" fill="#e2e8f0" stroke="#334155" stroke-width="2.5"></path>
+
+                                    <path d="M -22,-15 L 22,-15 L 18,28 L -18,28 Z" fill="#2563eb" stroke="#1d4ed8" stroke-width="3"></path>
+                                    <text x="0" y="-2" font-family="'Archivo Black', sans-serif" font-size="10" fill="#ffffff" text-anchor="middle">BARUCH</text>
+                                    <text x="0" y="18" font-family="'Archivo Black', sans-serif" font-size="18" fill="#ffffff" text-anchor="middle">43</text>
+
+                                    <path d="M -20,-10 C -35,-25 -30,-45 -20,-50 C -12,-52 -8,-40 -12,-25" fill="#e2e8f0" stroke="#334155" stroke-width="2.5"></path>
+                                    <path d="M 20,-10 C 35,-30 25,-55 10,-25 C 2,-60 -2,-45 10,-25" fill="#e2e8f0" stroke="#334155" stroke-width="2.5"></path>
+
+                                    <g transform="translate(-2, -28)">
+                                        <circle cx="0" cy="0" r="22" fill="#e2e8f0" stroke="#334155" stroke-width="2.5"></circle>
+                                        <polygon points="-16,-14 -26,-28 -8,-20" fill="#e2e8f0" stroke="#334155" stroke-width="2"></polygon>
+                                        <polygon points="-14,-16 -22,-25 -10,-20" fill="#f87171"></polygon>
+                                        <polygon points="16,-14 26,-28 8,-20" fill="#e2e8f0" stroke="#334155" stroke-width="2"></polygon>
+                                        <polygon points="14,-16 22,-25 10,-20" fill="#f87171"></polygon>
+
+                                        <ellipse cx="0" cy="4" rx="10" ry="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"></ellipse>
+                                        <polygon points="-3,0 3,0 0,4" fill="#ef4444"></polygon>
+                                        <path d="M -6,5 Q 0,14 6,5 Z" fill="#7f1d1d" stroke="#ef4444" stroke-width="1"></path>
+
+                                        <ellipse cx="-7" cy="-5" rx="4" ry="5" fill="#ffffff" stroke="#000" stroke-width="1"></ellipse>
+                                        <circle cx="-6" cy="-5" r="2.5" fill="#000"></circle>
+                                        <ellipse cx="7" cy="-5" rx="4" ry="5" fill="#ffffff" stroke="#000" stroke-width="1"></ellipse>
+                                        <circle cx="6" cy="-5" r="2.5" fill="#000"></circle>
+
+                                        <line x1="-8" y1="4" x2="-20" y2="2" stroke="#475569" stroke-width="1.5"></line>
+                                        <line x1="-8" y1="6" x2="-18" y2="8" stroke="#475569" stroke-width="1.5"></line>
+                                        <line x1="8" y1="4" x2="20" y2="2" stroke="#475569" stroke-width="1.5"></line>
+                                        <line x1="8" y1="6" x2="18" y2="8" stroke="#475569" stroke-width="1.5"></line>
+                                    </g>
+                                </g>
+                            </g>
+                        </g>
+
+                        <!-- INNER RING BANNER / CIRCULAR & SQUARE COMPOSITIONS -->
+                        <!-- Circular Banner Group -->
+                        <g id="svgInnerRingBanner">
+                            <circle cx="300" cy="300" r="260" fill="none" stroke="#dc2626" stroke-width="50" id="svgRedRing"></circle>
+                            <circle cx="300" cy="300" r="235" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.8"></circle>
+                            <circle cx="300" cy="300" r="285" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.8"></circle>
+
+                            <text font-family="'Archivo Black', sans-serif" font-size="19" fill="#ffffff" letter-spacing="1.5" dy="6">
+                                <textPath href="#textPathTop" startOffset="50%" text-anchor="middle" id="svgHeaderPreview" fill="#ffffff" font-family="'Archivo Black', sans-serif" font-size="19">BARUCH COLLEGE • EXTRATERRESTRIAL INITIATIVE</textPath>
+                            </text>
+                            
+                            <text font-family="'Archivo Black', sans-serif" font-size="20" fill="#ffffff" letter-spacing="2" dy="-3">
+                                <textPath href="#textPathBottom" startOffset="50%" text-anchor="middle" id="svgSubPreview" fill="#ffffff" font-size="20">SSEP MICROGRAVITY RESEARCH</textPath>
+                            </text>
+                        </g>
+
+                        <!-- Square Patch Border Banners (With Increased Bold Font Size) -->
+                        <g id="svgSquareBanner" style="display: none;">
+                            <rect x="35" y="35" width="530" height="530" rx="36" fill="none" stroke="#dc2626" stroke-width="50" id="svgSquareRedRing"></rect>
+                            <rect x="10" y="10" width="580" height="580" rx="42" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.8"></rect>
+                            <rect x="60" y="60" width="480" height="480" rx="24" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.8"></rect>
+                            
+                            <text x="300" y="35" font-family="'Archivo Black', sans-serif" font-size="18" fill="#ffffff" letter-spacing="1.2" text-anchor="middle" dominant-baseline="middle" id="svgSquareHeaderPreview">BARUCH COLLEGE • EXTRATERRESTRIAL INITIATIVE</text>
+                            <text x="300" y="565" font-family="'Archivo Black', sans-serif" font-size="19" fill="#ffffff" letter-spacing="1.5" text-anchor="middle" dominant-baseline="middle" id="svgSquareSubPreview">SSEP MICROGRAVITY RESEARCH</text>
+                        </g>
+                    </g>
+
+                    <!-- HIGH-CONTRAST PATTERN OVERLAY -->
+                    <rect x="5" y="5" width="590" height="590" rx="295" ry="295" fill="url(#patEmbroidered)" id="svgTexturePatternOverlay" style="mix-blend-mode: overlay; pointer-events: none; display: block;"></rect>
+
+                    <!-- OUTER GLOWING STITCHED BORDER SHAPE -->
+                    <rect x="10" y="10" width="580" height="580" rx="290" ry="290" fill="none" stroke="#39ff14" stroke-width="10" stroke-dasharray="16 8" id="svgGoldBorder" filter="url(#outerNeonGlowFilter)"></rect>
+                </svg>
