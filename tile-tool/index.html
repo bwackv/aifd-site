@@ -1,13 +1,16 @@
 <!DOCTYPE html>
-<html lang="en" data-public data-theme="light" data-frame="on" data-subtitle="Tile scatter" data-docname="woody-row-tile-scatter">
+<html lang="en" data-public data-theme="light" data-frame="on" data-docname="woody-row-tile-tool">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Woody Row House — Tile Scatter</title>
+<title>Woody Row House Tile Tool</title>
 
 <link rel="stylesheet" href="../shared/font.css">
 <link rel="stylesheet" href="../shared/core.css">
 <style>
+/* Not a course page: the shared course bar, footer and printed masthead stay off. */
+.toolbar,.site-foot,.print-head{display:none;}
+
 .masthead .note,.main p,.rail .sec,.rail .note,.status{
   background:var(--bg);
   box-shadow:0 0 var(--fade) var(--hold) var(--bg);
@@ -20,10 +23,15 @@
 .bar input[type=range]{accent-color:var(--accent);}
 .actions{display:flex;flex-wrap:wrap;gap:var(--s2);padding-bottom:var(--s2);background:var(--bg);}
 
-.status{min-height:1.4em;margin:0 0 var(--s2);font-size:0.9rem;}
-/* The plan stays on white in either theme: it is a drawing, not page chrome. */
-.plan-box{overflow:auto;max-height:78vh;border:1px solid var(--line);background:#fff;}
-#view{display:block;width:100%;height:auto;}
+.status{min-height:1.4em;margin:0;font-size:0.9rem;}
+.full > .sec{margin-bottom:var(--s2);}
+/* Each plan runs the full width of the window, out past the page's own columns. On white in either
+   theme: it is a drawing, not page chrome. Zoomed in, it is dragged around like a hand tool. */
+.plan-box{width:100vw;margin-left:calc(50% - 50vw);overflow:auto;max-height:78vh;
+  border-block:1px solid var(--line);background:#fff;touch-action:pan-x pan-y;}
+.plan-box.zoomed{cursor:grab;}
+.plan-box.dragging{cursor:grabbing;user-select:none;}
+.plan-box canvas{display:block;width:100%;height:auto;}
 
 @media (max-width:767px){
   .masthead{grid-column:1 / -1;}
@@ -50,15 +58,14 @@
 
   <div class="band">
     <div class="masthead">
-      <h1><span>Woody Row House</span></h1>
-      <p class="note" style="margin-top:var(--s2);margin-bottom:0;">Tile scatter · Control Joint Plan + Finish Plan</p>
+      <h1><span>WOODY ROW HOUSE TILE TOOL</span></h1>
     </div>
   </div>
 
   <div class="band">
     <div class="rail">
       <p class="sec"><span class="num">01</span>Layout</p>
-      <p class="note">Change a number, then press Regenerate.</p>
+      <p class="note">Change a number, then press Regenerate. Zoomed in, drag a plan to move around.</p>
     </div>
     <div class="main">
       <div class="bar">
@@ -74,23 +81,31 @@
         <button class="btn-outline" id="pdf">Download PDF</button>
         <button class="btn-outline" id="psd">Download layered PSD</button>
         <button class="btn-outline" id="png">Download transparent PNG</button>
+        <p class="status" id="status"></p>
       </div>
     </div>
   </div>
 
   <div class="band">
     <div class="full">
-      <p class="status" id="status"></p>
-      <div class="plan-box"><canvas id="view"></canvas></div>
+      <p class="sec"><span class="num">02</span>Control Joint Plan</p>
+      <div class="plan-box"><canvas id="jointView"></canvas></div>
+    </div>
+  </div>
+
+  <div class="band">
+    <div class="full">
+      <p class="sec"><span class="num">03</span>Finish + Tile Inlay Plan</p>
+      <div class="plan-box"><canvas id="finishView"></canvas></div>
     </div>
   </div>
 
   <div class="band">
     <div class="rail">
-      <p class="sec"><span class="num">02</span>Downloads</p>
+      <p class="sec"><span class="num">04</span>Downloads</p>
     </div>
     <div class="main">
-      <p>PDF: both plans with the tiles, at the drawing&rsquo;s real 1/4&Prime; = 1&prime;-0&Prime; scale.</p>
+      <p>PDF: both plans with the tiles, one per page, at the drawing&rsquo;s real 1/4&Prime; = 1&prime;-0&Prime; scale.</p>
       <p>The PSD and PNG are the tiles alone on the full 12319 &times; 8794 pixel canvas, so they line up with the plan file.</p>
       <p>PSD: open it, then Layer &gt; Duplicate Group on &ldquo;tile scatter&rdquo; and pick the plan file as the destination.</p>
       <p>PNG: File &gt; Place Embedded into the plan file and accept without moving it.</p>
@@ -360,14 +375,8 @@ if (typeof module !== 'undefined') module.exports = { generate, rasterize, makeP
 let tiles = [], sprites = null;
 const $ = id => document.getElementById(id);
 const plans = { finish: new Image(), joint: new Image() };
-// The view stacks both plans like the sheet: a title strip, the control joint plan, a gap, then the
-// finish plan. Every tile is drawn on both, at the same spot in each.
-const TITLE = 110, GAP = 80;
-const SHEETS = [
-  { img: plans.joint, title: 'CONTROL JOINT PLAN', top: TITLE },
-  { img: plans.finish, title: 'FINISH + TILE INLAY PLAN', top: TITLE * 2 + CROP.h + GAP }
-];
-const VIEW_H = TITLE * 2 + CROP.h * 2 + GAP;
+// Each plan has its own canvas; every tile is drawn on both, at the same spot in each.
+const SHEETS = [{ img: plans.joint, view: 'jointView' }, { img: plans.finish, view: 'finishView' }];
 // Read the numbers typed into the controls.
 function settings() {
   return {
@@ -378,16 +387,16 @@ function settings() {
 }
 // Draw both plans, then every tile on top of each.
 function draw() {
-  const cv = $('view'), ctx = cv.getContext('2d');
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
-  ctx.fillStyle = '#000'; ctx.font = '600 64px system-ui, sans-serif'; ctx.textBaseline = 'bottom';
-  for (const sh of SHEETS) { ctx.fillText(sh.title, 20, sh.top - 24); ctx.drawImage(sh.img, 0, sh.top); }
-  for (const sh of SHEETS) for (const t of tiles) {
+  for (const sh of SHEETS) {
+   const ctx = $(sh.view).getContext('2d');
+   ctx.drawImage(sh.img, 0, 0);
+   for (const t of tiles) {
     const W = DIM[t.kind][0], H = DIM[t.kind][1];
-    ctx.save(); ctx.translate(t.x - CROP.x, t.y - CROP.y + sh.top); ctx.rotate(t.deg * Math.PI / 180);
+    ctx.save(); ctx.translate(t.x - CROP.x, t.y - CROP.y); ctx.rotate(t.deg * Math.PI / 180);
     ctx.fillStyle = '#000'; ctx.fillRect(-W / 2, -H / 2, W, H);                                     // black outline
     ctx.fillStyle = 'rgb(233,232,227)'; ctx.fillRect(-W / 2 + STROKE, -H / 2 + STROKE, W - 2 * STROKE, H - 2 * STROKE);  // grey fill
     ctx.restore();
+   }
   }
 }
 // Make a brand-new random layout and show it.
@@ -415,35 +424,59 @@ async function downloadPng() {
   save(parts, 'tile-scatter-' + tiles.length + '.png', 'image/png');
   $('status').textContent = 'PNG saved (' + tiles.length + ' tiles).';
 }
-// The view as a one-page PDF. The plans are 300 pixels per inch, so the page is the drawing at
-// its real 1/4" = 1'-0" scale (about 32 x 12 inches).
+// Both plans as a two-page PDF. The plans are 300 pixels per inch, so each page is the drawing at
+// its real 1/4" = 1'-0" scale (about 32 x 5.4 inches).
 async function downloadPdf() {
   $('status').textContent = 'Building PDF...'; await pause();
-  const cv = $('view');
-  const jpg = new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.95))).arrayBuffer());
-  const w = cv.width * 72 / 300, h = cv.height * 72 / 300, draw = 'q ' + w + ' 0 0 ' + h + ' 0 0 cm /Im Do Q';
-  const objs = [
-    ascii('<< /Type /Catalog /Pages 2 0 R >>'),
-    ascii('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
-    ascii('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /Im 4 0 R >> >> /Contents 5 0 R >>'),
-    join([ascii('<< /Type /XObject /Subtype /Image /Width ' + cv.width + ' /Height ' + cv.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>\nstream\n'), jpg, ascii('\nendstream')]),
-    ascii('<< /Length ' + draw.length + ' >>\nstream\n' + draw + '\nendstream')
-  ];
+  const w = CROP.w * 72 / 300, h = CROP.h * 72 / 300, paint = 'q ' + w + ' 0 0 ' + h + ' 0 0 cm /Im Do Q';
+  const objs = [ascii('<< /Type /Catalog /Pages 2 0 R >>'), null];
+  const kids = [];
+  for (const sh of SHEETS) {
+    const cv = $(sh.view), n = objs.length + 1;   // this page is object n, its image n+1, its drawing n+2
+    const jpg = new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.95))).arrayBuffer());
+    kids.push(n + ' 0 R');
+    objs.push(ascii('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /Im ' + (n + 1) + ' 0 R >> >> /Contents ' + (n + 2) + ' 0 R >>'));
+    objs.push(join([ascii('<< /Type /XObject /Subtype /Image /Width ' + cv.width + ' /Height ' + cv.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>\nstream\n'), jpg, ascii('\nendstream')]));
+    objs.push(ascii('<< /Length ' + paint.length + ' >>\nstream\n' + paint + '\nendstream'));
+  }
+  objs[1] = ascii('<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + kids.length + ' >>');
   const parts = [ascii('%PDF-1.4\n')], offsets = [];
   let at = parts[0].length;
   objs.forEach((o, i) => { const b = join([ascii((i + 1) + ' 0 obj\n'), o, ascii('\nendobj\n')]); offsets.push(at); at += b.length; parts.push(b); });
   let xref = 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n';
   for (const o of offsets) xref += String(o).padStart(10, '0') + ' 00000 n \n';
   parts.push(ascii(xref + 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + at + '\n%%EOF\n'));
-  save(parts, 'woody-row-tile-scatter-' + tiles.length + '.pdf', 'application/pdf');
+  save(parts, 'woody-row-tile-tool-' + tiles.length + '.pdf', 'application/pdf');
   $('status').textContent = 'PDF saved (' + tiles.length + ' tiles).';
 }
 // Wire up the buttons and the zoom slider, then show a first layout once both plan pictures load.
 $('regen').onclick = regenerate; $('psd').onclick = downloadPsd; $('png').onclick = downloadPng; $('pdf').onclick = downloadPdf;
-$('zoom').oninput = () => { $('view').style.width = $('zoom').value + '%'; };
+// Zoom both plans together, holding the middle of the view in place; past 100% a plan can be
+// dragged around like Photoshop's hand tool, and the two stay scrolled to the same spot.
+const boxes = [...document.querySelectorAll('.plan-box')];
+$('zoom').oninput = () => {
+  const z = +$('zoom').value;
+  for (const b of boxes) {
+    const cv = b.firstElementChild, fx = (b.scrollLeft + b.clientWidth / 2) / cv.offsetWidth, fy = (b.scrollTop + b.clientHeight / 2) / cv.offsetHeight;
+    cv.style.width = z + '%'; b.classList.toggle('zoomed', z > 100);
+    b.scrollLeft = fx * cv.offsetWidth - b.clientWidth / 2; b.scrollTop = fy * cv.offsetHeight - b.clientHeight / 2;
+  }
+};
+for (const b of boxes) {
+  let drag = null;
+  b.addEventListener('pointerdown', e => {
+    if (!b.classList.contains('zoomed') || e.pointerType !== 'mouse') return;
+    drag = { x: e.clientX, y: e.clientY, l: b.scrollLeft, t: b.scrollTop };
+    b.setPointerCapture(e.pointerId); b.classList.add('dragging');
+  });
+  b.addEventListener('pointermove', e => { if (drag) { b.scrollLeft = drag.l - (e.clientX - drag.x); b.scrollTop = drag.t - (e.clientY - drag.y); } });
+  const end = () => { drag = null; b.classList.remove('dragging'); };
+  b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
+  b.addEventListener('scroll', () => { for (const o of boxes) if (o !== b && o.scrollLeft !== b.scrollLeft) o.scrollLeft = b.scrollLeft; });
+}
 plans.finish.src = $('planData').textContent.trim();
 plans.joint.src = $('jointData').textContent.trim();
-Promise.all([plans.finish.decode(), plans.joint.decode()]).then(() => { $('view').width = CROP.w; $('view').height = VIEW_H; regenerate(); });
+Promise.all([plans.finish.decode(), plans.joint.decode()]).then(() => { for (const sh of SHEETS) { $(sh.view).width = CROP.w; $(sh.view).height = CROP.h; } regenerate(); });
 
 </script>
 
