@@ -114,7 +114,7 @@
       <p class="sec"><span class="num">04</span>Downloads</p>
     </div>
     <div class="main">
-      <p>PDF: both plans with the tiles, one per page, at the drawing&rsquo;s real 1/4&Prime; = 1&prime;-0&Prime; scale.</p>
+      <p>PDF: both plans with the tiles on one page, at the drawing&rsquo;s real 1/4&Prime; = 1&prime;-0&Prime; scale.</p>
       <p>The PSD and PNG are the tiles alone on the full 12319 &times; 8794 pixel canvas, so they line up with the plan file.</p>
       <p>PSD: open it, then Layer &gt; Duplicate Group on &ldquo;tile scatter&rdquo; and pick the plan file as the destination.</p>
       <p>PNG: File &gt; Place Embedded into the plan file and accept without moving it.</p>
@@ -433,22 +433,29 @@ async function downloadPng() {
   save(parts, 'tile-scatter-' + tiles.length + '.png', 'image/png');
   $('status').textContent = 'PNG saved (' + tiles.length + ' tiles).';
 }
-// Both plans as a two-page PDF. The plans are 300 pixels per inch, so each page is the drawing at
-// its real 1/4" = 1'-0" scale (about 32 x 5.4 inches).
+// Both plans on one PDF page, control joint plan above the finish plan, with white space between
+// them and round the edge. The plans are 300 pixels per inch, so they print at the drawing's real
+// 1/4" = 1'-0" scale.
 async function downloadPdf() {
   $('status').textContent = 'Building PDF...'; await pause();
-  const w = CROP.w * 72 / 300, h = CROP.h * 72 / 300, paint = 'q ' + w + ' 0 0 ' + h + ' 0 0 cm /Im Do Q';
-  const objs = [ascii('<< /Type /Catalog /Pages 2 0 R >>'), null];
-  const kids = [];
+  const MARGIN = 36, GAP = 144;                       // points: half an inch round the edge, two inches between
+  const w = CROP.w * 72 / 300, h = CROP.h * 72 / 300;
+  const pageW = w + 2 * MARGIN, pageH = 2 * h + GAP + 2 * MARGIN;
+  const objs = [ascii('<< /Type /Catalog /Pages 2 0 R >>'), ascii('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'), null];
+  const names = [];
+  let paint = '';
+  SHEETS.forEach((sh, i) => {
+    const y = pageH - MARGIN - h - i * (h + GAP);     // PDF measures up from the bottom
+    names.push('/Im' + i + ' ' + (4 + i) + ' 0 R');
+    paint += 'q ' + w + ' 0 0 ' + h + ' ' + MARGIN + ' ' + y + ' cm /Im' + i + ' Do Q\n';
+  });
   for (const sh of SHEETS) {
-    const cv = $(sh.view), n = objs.length + 1;   // this page is object n, its image n+1, its drawing n+2
+    const cv = $(sh.view);
     const jpg = new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.95))).arrayBuffer());
-    kids.push(n + ' 0 R');
-    objs.push(ascii('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /Im ' + (n + 1) + ' 0 R >> >> /Contents ' + (n + 2) + ' 0 R >>'));
     objs.push(join([ascii('<< /Type /XObject /Subtype /Image /Width ' + cv.width + ' /Height ' + cv.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>\nstream\n'), jpg, ascii('\nendstream')]));
-    objs.push(ascii('<< /Length ' + paint.length + ' >>\nstream\n' + paint + '\nendstream'));
   }
-  objs[1] = ascii('<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + kids.length + ' >>');
+  objs.push(ascii('<< /Length ' + paint.length + ' >>\nstream\n' + paint + 'endstream'));
+  objs[2] = ascii('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pageW + ' ' + pageH + '] /Resources << /XObject << ' + names.join(' ') + ' >> >> /Contents ' + objs.length + ' 0 R >>');
   const parts = [ascii('%PDF-1.4\n')], offsets = [];
   let at = parts[0].length;
   objs.forEach((o, i) => { const b = join([ascii((i + 1) + ' 0 obj\n'), o, ascii('\nendobj\n')]); offsets.push(at); at += b.length; parts.push(b); });
