@@ -10,6 +10,12 @@
 <style>
 /* Not a course page: the shared course bar, footer and printed masthead stay off. */
 .toolbar,.site-foot,.print-head{display:none;}
+/* A static frame: the drawn, moving perimeter and column lines are off, and the page edge and band
+   rules are plain 2px lines instead. */
+.frame,.cols{display:none;}
+.page{border:2px solid var(--line);}
+[data-frame="on"] .band::before{display:block;}
+.page > .band:first-of-type::before{display:none;}
 
 .masthead .note,.main p,.rail .sec,.rail .note,.status{
   background:var(--bg);
