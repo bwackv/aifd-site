@@ -28,7 +28,7 @@
 /* Each plan runs the full width of the window, out past the page's own columns. On white in either
    theme: it is a drawing, not page chrome. Zoomed in, it is dragged around like a hand tool. */
 .plan-box{width:100vw;margin-left:calc(50% - 50vw);overflow:auto;max-height:78vh;
-  border-block:1px solid var(--line);background:#fff;touch-action:pan-x pan-y;}
+  background:#fff;touch-action:pan-x pan-y;}
 .plan-box.zoomed{cursor:grab;}
 .plan-box.dragging{cursor:grabbing;user-select:none;}
 .plan-box canvas{display:block;width:100%;height:auto;}
