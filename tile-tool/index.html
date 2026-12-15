@@ -51,7 +51,7 @@
   <div class="band">
     <div class="masthead">
       <h1><span>Woody Row House</span></h1>
-      <p class="note" style="margin-top:var(--s2);margin-bottom:0;">Tile scatter · <span id="planName">Finish + Tile Inlay Plan</span></p>
+      <p class="note" style="margin-top:var(--s2);margin-bottom:0;">Tile scatter · Control Joint Plan + Finish Plan</p>
     </div>
   </div>
 
@@ -71,7 +71,7 @@
       </div>
       <div class="actions">
         <button class="btn" id="regen">Regenerate</button>
-        <button class="btn-outline" id="swap">Switch to control joint plan</button>
+        <button class="btn-outline" id="pdf">Download PDF</button>
         <button class="btn-outline" id="psd">Download layered PSD</button>
         <button class="btn-outline" id="png">Download transparent PNG</button>
       </div>
@@ -90,7 +90,8 @@
       <p class="sec"><span class="num">02</span>Downloads</p>
     </div>
     <div class="main">
-      <p>Both downloads are the full 12319 &times; 8794 pixel canvas, so they line up with the plan file.</p>
+      <p>PDF: both plans with the tiles, at the drawing&rsquo;s real 1/4&Prime; = 1&prime;-0&Prime; scale.</p>
+      <p>The PSD and PNG are the tiles alone on the full 12319 &times; 8794 pixel canvas, so they line up with the plan file.</p>
       <p>PSD: open it, then Layer &gt; Duplicate Group on &ldquo;tile scatter&rdquo; and pick the plan file as the destination.</p>
       <p>PNG: File &gt; Place Embedded into the plan file and accept without moving it.</p>
     </div>
@@ -359,7 +360,14 @@ if (typeof module !== 'undefined') module.exports = { generate, rasterize, makeP
 let tiles = [], sprites = null;
 const $ = id => document.getElementById(id);
 const plans = { finish: new Image(), joint: new Image() };
-let plan = plans.finish;
+// The view stacks both plans like the sheet: a title strip, the control joint plan, a gap, then the
+// finish plan. Every tile is drawn on both, at the same spot in each.
+const TITLE = 110, GAP = 80;
+const SHEETS = [
+  { img: plans.joint, title: 'CONTROL JOINT PLAN', top: TITLE },
+  { img: plans.finish, title: 'FINISH + TILE INLAY PLAN', top: TITLE * 2 + CROP.h + GAP }
+];
+const VIEW_H = TITLE * 2 + CROP.h * 2 + GAP;
 // Read the numbers typed into the controls.
 function settings() {
   return {
@@ -368,13 +376,15 @@ function settings() {
     entrance: Math.min(300, Math.max(0, +$('entrance').value)), seed: Math.floor(Math.random() * 4294967296)
   };
 }
-// Draw the plan, then every tile on top of it.
+// Draw both plans, then every tile on top of each.
 function draw() {
   const cv = $('view'), ctx = cv.getContext('2d');
-  ctx.drawImage(plan, 0, 0);
-  for (const t of tiles) {
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#000'; ctx.font = '600 64px system-ui, sans-serif'; ctx.textBaseline = 'bottom';
+  for (const sh of SHEETS) { ctx.fillText(sh.title, 20, sh.top - 24); ctx.drawImage(sh.img, 0, sh.top); }
+  for (const sh of SHEETS) for (const t of tiles) {
     const W = DIM[t.kind][0], H = DIM[t.kind][1];
-    ctx.save(); ctx.translate(t.x - CROP.x, t.y - CROP.y); ctx.rotate(t.deg * Math.PI / 180);
+    ctx.save(); ctx.translate(t.x - CROP.x, t.y - CROP.y + sh.top); ctx.rotate(t.deg * Math.PI / 180);
     ctx.fillStyle = '#000'; ctx.fillRect(-W / 2, -H / 2, W, H);                                     // black outline
     ctx.fillStyle = 'rgb(233,232,227)'; ctx.fillRect(-W / 2 + STROKE, -H / 2 + STROKE, W - 2 * STROKE, H - 2 * STROKE);  // grey fill
     ctx.restore();
@@ -405,18 +415,35 @@ async function downloadPng() {
   save(parts, 'tile-scatter-' + tiles.length + '.png', 'image/png');
   $('status').textContent = 'PNG saved (' + tiles.length + ' tiles).';
 }
-// Wire up the buttons and the zoom slider, then show a first layout as soon as the plan picture loads.
-$('swap').onclick = () => {
-  const toJoint = plan === plans.finish;
-  plan = toJoint ? plans.joint : plans.finish; draw();
-  $('planName').textContent = toJoint ? 'Control Joint Plan' : 'Finish + Tile Inlay Plan';
-  $('swap').textContent = toJoint ? 'Switch to finish plan' : 'Switch to control joint plan';
-};
-$('regen').onclick = regenerate; $('psd').onclick = downloadPsd; $('png').onclick = downloadPng;
+// The view as a one-page PDF. The plans are 300 pixels per inch, so the page is the drawing at
+// its real 1/4" = 1'-0" scale (about 32 x 12 inches).
+async function downloadPdf() {
+  $('status').textContent = 'Building PDF...'; await pause();
+  const cv = $('view');
+  const jpg = new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.95))).arrayBuffer());
+  const w = cv.width * 72 / 300, h = cv.height * 72 / 300, draw = 'q ' + w + ' 0 0 ' + h + ' 0 0 cm /Im Do Q';
+  const objs = [
+    ascii('<< /Type /Catalog /Pages 2 0 R >>'),
+    ascii('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
+    ascii('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /Im 4 0 R >> >> /Contents 5 0 R >>'),
+    join([ascii('<< /Type /XObject /Subtype /Image /Width ' + cv.width + ' /Height ' + cv.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>\nstream\n'), jpg, ascii('\nendstream')]),
+    ascii('<< /Length ' + draw.length + ' >>\nstream\n' + draw + '\nendstream')
+  ];
+  const parts = [ascii('%PDF-1.4\n')], offsets = [];
+  let at = parts[0].length;
+  objs.forEach((o, i) => { const b = join([ascii((i + 1) + ' 0 obj\n'), o, ascii('\nendobj\n')]); offsets.push(at); at += b.length; parts.push(b); });
+  let xref = 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n';
+  for (const o of offsets) xref += String(o).padStart(10, '0') + ' 00000 n \n';
+  parts.push(ascii(xref + 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + at + '\n%%EOF\n'));
+  save(parts, 'woody-row-tile-scatter-' + tiles.length + '.pdf', 'application/pdf');
+  $('status').textContent = 'PDF saved (' + tiles.length + ' tiles).';
+}
+// Wire up the buttons and the zoom slider, then show a first layout once both plan pictures load.
+$('regen').onclick = regenerate; $('psd').onclick = downloadPsd; $('png').onclick = downloadPng; $('pdf').onclick = downloadPdf;
 $('zoom').oninput = () => { $('view').style.width = $('zoom').value + '%'; };
-plans.finish.onload = () => { $('view').width = CROP.w; $('view').height = CROP.h; regenerate(); };
 plans.finish.src = $('planData').textContent.trim();
 plans.joint.src = $('jointData').textContent.trim();
+Promise.all([plans.finish.decode(), plans.joint.decode()]).then(() => { $('view').width = CROP.w; $('view').height = VIEW_H; regenerate(); });
 
 </script>
 
