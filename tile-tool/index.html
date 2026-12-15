@@ -29,6 +29,9 @@
    theme: it is a drawing, not page chrome. Zoomed in, it is dragged around like a hand tool. */
 .plan-box{width:100vw;margin-left:calc(50% - 50vw);overflow:auto;max-height:78vh;
   background:#fff;touch-action:pan-x pan-y;}
+/* The frame (z-index 2) is drawn above the bands; lift these bands over it so the page edge and
+   its column lines stop at the plan instead of running across it. */
+.band:has(.plan-box){z-index:3;}
 .plan-box.zoomed{cursor:grab;}
 .plan-box.dragging{cursor:grabbing;user-select:none;}
 .plan-box canvas{display:block;width:100%;height:auto;}
