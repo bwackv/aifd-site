@@ -27,6 +27,9 @@
 .bar label{display:flex;flex-direction:column;gap:var(--s1);font-size:0.8125rem;color:var(--dim);}
 .bar input[type=number]{width:6rem;padding:var(--s1);font:inherit;font-size:0.95rem;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:0;}
 .bar input[type=range]{accent-color:var(--accent);}
+.bar select{padding:var(--s1);font:inherit;font-size:0.95rem;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:0;}
+.plan-box canvas{cursor:pointer;}
+.plan-box.zoomed canvas{cursor:inherit;}
 .actions{display:flex;flex-wrap:wrap;gap:var(--s2);padding-bottom:var(--s2);background:var(--bg);}
 
 .status{min-height:1.4em;margin:0;font-size:0.9rem;}
@@ -74,7 +77,7 @@
   <div class="band">
     <div class="rail">
       <p class="sec"><span class="num">01</span>Layout</p>
-      <p class="note">Change a number, then press Regenerate. Zoomed in, drag a plan to move around.</p>
+      <p class="note">Change a number, then press Regenerate. To redo one room, pick it from the list or click it on a plan, then press Regenerate room. Zoomed in, drag a plan to move around.</p>
     </div>
     <div class="main">
       <div class="bar">
@@ -84,6 +87,10 @@
         <label>Max tilt (degrees)<input id="maxTilt" type="number" value="45" min="0" max="80"></label>
         <label>Extra at entrances %<input id="entrance" type="number" value="60" min="0" max="300"></label>
         <label>Zoom<input id="zoom" type="range" min="100" max="700" value="100"></label>
+      </div>
+      <div class="bar">
+        <label>Room<select id="room"></select></label>
+        <button class="btn-outline" id="regenRoom">Regenerate room</button>
       </div>
       <div class="actions">
         <button class="btn" id="regen">Regenerate</button>
@@ -384,6 +391,31 @@ if (typeof module !== 'undefined') module.exports = { generate, rasterize, makeP
 let tiles = [], sprites = null;
 const $ = id => document.getElementById(id);
 const plans = { finish: new Image(), joint: new Image() };
+// The rooms, in plan-picture pixels (left, top, right, bottom); a room that is not one rectangle is
+// several. The unlabelled hall along the main house is a room of its own.
+const ROOMS = {
+  'Bedroom 1': [[85, 95, 1140, 1030]],
+  'W.I.C.': [[85, 1030, 1140, 1530]],
+  'Bath 1': [[1140, 95, 1800, 1220]],
+  'Screen Porch': [[1800, 95, 2765, 1220]],
+  'Living': [[2765, 95, 3760, 1220]],
+  'Kitchen': [[3760, 95, 5160, 545], [4990, 545, 5160, 1220]],
+  'Dining': [[3760, 545, 4990, 1220]],
+  'Pantry': [[5160, 95, 5605, 595]],
+  'Util.': [[5160, 595, 5605, 1220]],
+  'Bath 2': [[5605, 95, 6000, 640]],
+  'PWDR': [[5605, 640, 6000, 1055]],
+  'Bedroom 2': [[6000, 95, 6890, 800], [6430, 800, 6890, 1220]],
+  'Mud': [[5605, 1055, 6000, 1220], [6000, 800, 6430, 1220], [5960, 1220, 6890, 1530]],
+  'Hall': [[1140, 1220, 5960, 1530]],
+  'Library': [[7560, 95, 8345, 960]],
+  'Kitchenette': [[7560, 960, 8010, 1530]],
+  'Entry': [[8010, 960, 8750, 1530]],
+  'Bedroom 3': [[8345, 95, 9460, 960]],
+  'Bath 3': [[8750, 960, 9460, 1530]]
+};
+const inRoom = (name, x, y) => ROOMS[name].some(r => x - CROP.x >= r[0] && x - CROP.x < r[2] && y - CROP.y >= r[1] && y - CROP.y < r[3]);
+const roomAt = (x, y) => Object.keys(ROOMS).find(n => inRoom(n, x, y));
 // Each plan has its own canvas; every tile is drawn on both, at the same spot in each.
 const SHEETS = [{ img: plans.joint, view: 'jointView' }, { img: plans.finish, view: 'finishView' }];
 // Read the numbers typed into the controls.
@@ -399,6 +431,13 @@ function draw() {
   for (const sh of SHEETS) {
    const ctx = $(sh.view).getContext('2d');
    ctx.drawImage(sh.img, 0, 0);
+   const room = $('room').value;
+   if (room) {                                        // the picked room, tinted under the tiles
+     ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#06c';
+     ctx.globalAlpha = 0.15;
+     for (const r of ROOMS[room]) ctx.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+     ctx.globalAlpha = 1;
+   }
    for (const t of tiles) {
     const W = DIM[t.kind][0], H = DIM[t.kind][1];
     ctx.save(); ctx.translate(t.x - CROP.x, t.y - CROP.y); ctx.rotate(t.deg * Math.PI / 180);
@@ -413,6 +452,21 @@ function regenerate() {
   tiles = generate(settings()); sprites = null; draw();
   const nl = tiles.filter(t => t.kind === 'L').length;
   $('status').textContent = tiles.length + ' tiles: ' + nl + ' long, ' + (tiles.length - nl) + ' short';
+}
+// Redo one room: lay out a whole fresh floor with the current settings and take only its tiles in that
+// room, so the room gets the same density and entrance build-up as a full regenerate. Tiles elsewhere
+// stay; a new tile that would overlap one just over the room's edge is dropped.
+function regenerateRoom() {
+  const room = $('room').value;
+  if (!room) { $('status').textContent = 'Pick a room first.'; return; }
+  const kept = tiles.filter(t => !inRoom(room, t.x, t.y));
+  const poly = t => corners(t.x, t.y, t.deg, DIM[t.kind][0], DIM[t.kind][1], 4);
+  const edge = kept.map(t => ({ x: t.x, y: t.y, p: poly(t) }));
+  const added = generate(settings()).filter(t => inRoom(room, t.x, t.y) &&
+    !edge.some(k => (k.x - t.x) ** 2 + (k.y - t.y) ** 2 < 4900 && overlap(poly(t), k.p)));
+  tiles = kept.concat(added); sprites = null; draw();
+  const nl = tiles.filter(t => t.kind === 'L').length;
+  $('status').textContent = room + ': ' + added.length + ' new tiles. ' + tiles.length + ' tiles in all: ' + nl + ' long, ' + (tiles.length - nl) + ' short';
 }
 // Hand a finished file to the browser as a download.
 function save(parts, name, type) {
@@ -478,9 +532,19 @@ $('zoom').oninput = () => {
     b.scrollLeft = fx * cv.offsetWidth - b.clientWidth / 2; b.scrollTop = fy * cv.offsetHeight - b.clientHeight / 2;
   }
 };
+$('room').innerHTML = '<option value="">Choose a room</option>' + Object.keys(ROOMS).map(n => '<option>' + n + '</option>').join('');
+$('room').onchange = draw; $('regenRoom').onclick = regenerateRoom;
 for (const b of boxes) {
-  let drag = null;
+  let drag = null, down = null;
+  // A click that did not move picks the room under it; a drag only pans.
+  b.addEventListener('click', e => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
+    const cv = b.firstElementChild, r = cv.getBoundingClientRect();
+    const room = roomAt(CROP.x + (e.clientX - r.left) / r.width * CROP.w, CROP.y + (e.clientY - r.top) / r.height * CROP.h);
+    if (room) { $('room').value = room; draw(); }
+  });
   b.addEventListener('pointerdown', e => {
+    down = { x: e.clientX, y: e.clientY };
     if (!b.classList.contains('zoomed') || e.pointerType !== 'mouse') return;
     drag = { x: e.clientX, y: e.clientY, l: b.scrollLeft, t: b.scrollTop };
     b.setPointerCapture(e.pointerId); b.classList.add('dragging');
