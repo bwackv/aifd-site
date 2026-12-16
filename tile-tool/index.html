@@ -146,10 +146,12 @@ const RECTS = [[733, 5177, 7562, 6607], [8233, 5177, 10112, 6607]];
 // Centres of the five entrances that get slightly more tiles:
 // guest door, main door, kitchen entrance, master bedroom entrance, screen porch entrance.
 const ENTRANCES = [[8850, 6460], [7380, 6455], [5560, 6370], [1690, 6200], [2950, 6270]];
-// Doorways where tiles line up with the way you walk in and scatter as they go further into the room:
-// x, y, direction of travel (0 = left-right, 90 = up-down), reach in pixels (600 = about 8 feet), and
-// the rooms it reaches. Primary bedroom, entered from the closet hall below it.
-const DOORS = [[1710, 6120, 90, 600, ['Bedroom 1', 'W.I.C.']]];
+// Doorways where tiles line up with the way you walk in, then turn back to the room's direction and
+// scatter as they get further from it: x, y, direction of travel (0 = left-right, 90 = up-down), reach in
+// pixels (600 = about 8 feet), and the plan-picture areas it reaches (left, top, right, bottom).
+// Primary bedroom: up the short hall beside the W.I.C. and into the bedroom. The W.I.C. itself keeps
+// the main hall's direction.
+const DOORS = [[1710, 6120, 90, 600, [[85, 95, 1140, 1035], [935, 1035, 1140, 1530]]]];
 // Tile sizes in pixels (length, width): long = 6x2 inch, short = 4x2 inch, at 6.25 pixels to the inch.
 const DIM = { L: [37.5, 12.5], S: [25, 12.5] };
 // Tiles that already exist in the drawing (your two sample layers and the two symbols by "MUD").
@@ -203,7 +205,9 @@ function roomDirection(x, y) {
 function direction(x, y, spin, maxTilt) {
   for (const d of DOORS) {
     const f = Math.hypot(x - d[0], y - d[1]) / d[3];
-    if (f < 1 && d[4].some(n => inRoom(n, x, y))) return d[2] + spin * maxTilt * (0.1 + 0.9 * f);
+    const px = x - CROP.x, py = y - CROP.y;
+    if (f < 1 && d[4].some(r => px >= r[0] && px < r[2] && py >= r[1] && py < r[3]))
+      return d[2] + (roomDirection(x, y) - d[2]) * f + spin * maxTilt * (0.1 + 0.9 * f);
   }
   return roomDirection(x, y) + spin * maxTilt;
 }
