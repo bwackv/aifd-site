@@ -181,6 +181,8 @@ const EXTRA_FURNITURE = [[2825, 1000, 3085, 1222], [4432, 551, 4696, 1222]];
 // Bath 1 sink, toilet; Bath 2 toilet, sink; W/D; PWDR toilet, sink; Bath 3 sink, toilet.
 const FIXTURES = [[1180, 640, 1332, 932], [1184, 1035, 1360, 1132], [5638, 352, 5812, 447], [5635, 493, 5785, 643],
   [5392, 620, 5595, 792], [5638, 749, 5812, 845], [5635, 897, 5785, 1048], [8788, 1000, 9013, 1150], [9058, 1002, 9158, 1178]];
+// Areas that get no tiles at all: the master bath (Bath 1).
+const NO_TILES = [[1140, 95, 1800, 1215]];
 // Furniture tiles may go right under: the dining table (not its benches).
 const OPEN_UNDER = [[3912, 252, 4096, 698]];
 // Filled in once the plans load: for every plan pixel, 0 = free, otherwise off limits.
@@ -243,7 +245,7 @@ function overlap(A, B) {
 }
 
 // ================= READING THE PLANS =================
-function buildMasks(F, J, w, h, floorRects, seeds, extra, allowance, fixtures, openUnder) {
+function buildMasks(F, J, w, h, floorRects, seeds, extra, allowance, fixtures, openUnder, noTiles) {
   const n = w * h;
   // Control joints: 3px-thick solid black lines on the joint plan, at least 150px long.
   const joint = new Uint8Array(n);
@@ -300,9 +302,10 @@ function buildMasks(F, J, w, h, floorRects, seeds, extra, allowance, fixtures, o
   const reach = grow(floor, w, h, allowance);
   fill(fixtures, i => { furn[i] = 1; reach[i] = 0; });
   // 1 = wall (a tile may cover it up to half its area), 2 = furniture beyond the allowance,
-  // 3 = control joint, 4 = outside the house.
+  // 3 = control joint, 4 = outside the house or an area with no tiles.
   const block = new Uint8Array(n);
   for (let i = 0; i < n; i++) block[i] = wall[i] ? 1 : jointG[i] ? 3 : (furn[i] && !reach[i]) ? 2 : (!inFloor[i] ? 4 : 0);
+  fill(noTiles, i => { block[i] = 4; });
   return { block, floor, joint: jointG, wall, furn };
 }
 // Square growth by r pixels (separable max filter).
@@ -762,7 +765,7 @@ Promise.all([plans.finish.decode(), plans.joint.decode()]).then(async () => {
   for (const sh of SHEETS) { $(sh.view).width = CROP.w; $(sh.view).height = CROP.h; }
   $('status').textContent = 'Reading walls, furniture and control joints...'; await pause();
   const floorRects = RECTS.map(r => [r[0] - CROP.x, r[1] - CROP.y, r[2] - CROP.x, r[3] - CROP.y]);
-  BLOCK = buildMasks(grey(plans.finish), grey(plans.joint), CROP.w, CROP.h, floorRects, SEEDS, EXTRA_FURNITURE, ALLOWANCE, FIXTURES, OPEN_UNDER).block;
+  BLOCK = buildMasks(grey(plans.finish), grey(plans.joint), CROP.w, CROP.h, floorRects, SEEDS, EXTRA_FURNITURE, ALLOWANCE, FIXTURES, OPEN_UNDER, NO_TILES).block;
   regenerate();
 });
 
