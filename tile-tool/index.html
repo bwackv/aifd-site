@@ -613,9 +613,9 @@ function regenerateRoom() {
   const nl = tiles.filter(t => t.kind === 'L').length;
   $('status').textContent = room + ': ' + added.length + ' new tiles. ' + tiles.length + ' tiles in all: ' + nl + ' long, ' + (tiles.length - nl) + ' short';
 }
-// Redistribute: take the tile under a click and put one of the same size somewhere else, picked the way a
-// full regenerate picks spots (same density, direction and rules), away from where it was and clear of
-// every other tile.
+// Redistribute: take the tile under a click and put one of the same size somewhere else in the same room,
+// picked the way a full regenerate picks spots (same density, direction and rules), at least about 2 feet
+// from where it was and clear of every other tile. Small rooms get few candidates a pass, so it tries a few.
 // The tile nearest a click, if its middle is within `reach` plan pixels (tiles are only a few screen pixels
 // across at 100%, so the click doesn't have to land exactly on one).
 function tileAt(x, y, reach) {
@@ -627,16 +627,17 @@ function redistribute(i) {
   const old = tiles[i], rest = tiles.filter((t, k) => k !== i);
   const poly = t => corners(t.x, t.y, t.deg, DIM[t.kind][0], DIM[t.kind][1], 4);
   const others = rest.map(t => ({ x: t.x, y: t.y, p: poly(t) }));
-  for (let pass = 0; pass < 5; pass++) {
-    const pick = generate(settings()).find(t => t.kind === old.kind && Math.hypot(t.x - old.x, t.y - old.y) > 300 &&
+  const room = roomAt(old.x, old.y);
+  for (let pass = 0; pass < 12; pass++) {
+    const pick = generate(settings()).find(t => t.kind === old.kind && roomAt(t.x, t.y) === room && Math.hypot(t.x - old.x, t.y - old.y) > 150 &&
       !others.some(k => (k.x - t.x) ** 2 + (k.y - t.y) ** 2 < 4900 && overlap(poly(t), k.p)));
     if (pick) {
       tiles = rest.concat(pick); sprites = null; draw();
-      $('status').textContent = 'Moved a ' + (old.kind === 'L' ? 'long' : 'short') + ' tile' + (roomAt(pick.x, pick.y) ? ' to ' + roomAt(pick.x, pick.y) : '') + '.';
+      $('status').textContent = 'Moved a ' + (old.kind === 'L' ? 'long' : 'short') + ' tile' + (room ? ' within ' + room : '') + '.';
       return;
     }
   }
-  $('status').textContent = 'No free spot found for that tile.';
+  $('status').textContent = 'No free spot found for that tile' + (room ? ' in ' + room : '') + '.';
 }
 // Hand a finished file to the browser as a download.
 function save(parts, name, type) {
