@@ -146,6 +146,10 @@ const RECTS = [[733, 5177, 7562, 6607], [8233, 5177, 10112, 6607]];
 // Centres of the five entrances that get slightly more tiles:
 // guest door, main door, kitchen entrance, master bedroom entrance, screen porch entrance.
 const ENTRANCES = [[8850, 6460], [7380, 6455], [5560, 6370], [1690, 6200], [2950, 6270]];
+// Doorways where tiles line up with the way you walk in and scatter as they go further into the room:
+// x, y, direction of travel (0 = left-right, 90 = up-down), reach in pixels (600 = about 8 feet), and
+// the rooms it reaches. Primary bedroom, entered from the closet hall below it.
+const DOORS = [[1710, 6120, 90, 600, ['Bedroom 1', 'W.I.C.']]];
 // Tile sizes in pixels (length, width): long = 6x2 inch, short = 4x2 inch, at 6.25 pixels to the inch.
 const DIM = { L: [37.5, 12.5], S: [25, 12.5] };
 // Tiles that already exist in the drawing (your two sample layers and the two symbols by "MUD").
@@ -192,6 +196,16 @@ function roomDirection(x, y) {
   if (x < 8000) horizontal = (y > 6290) || (x < 1810);          // main house: hall + master suite run left-right
   else horizontal = (x > 8700 && y > 6080) || (x > 9000);       // guest house: entry hall, bath, bedroom 3
   return horizontal ? 0 : 90;
+}
+
+// A tile's angle: the room's direction plus a random tilt (spin, -1 to 1, of maxTilt). Near a doorway the
+// direction is the way through the door and the tilt starts small, growing to full at the door's reach.
+function direction(x, y, spin, maxTilt) {
+  for (const d of DOORS) {
+    const f = Math.hypot(x - d[0], y - d[1]) / d[3];
+    if (f < 1 && d[4].some(n => inRoom(n, x, y))) return d[2] + spin * maxTilt * (0.1 + 0.9 * f);
+  }
+  return roomDirection(x, y) + spin * maxTilt;
 }
 
 // ================= GEOMETRY HELPERS =================
@@ -361,8 +375,7 @@ function generate(opts) {
       const i = rnd() * total < areas[0] ? 0 : 1, r = RECTS[i];
       const x = r[0] + rnd() * (r[2] - r[0]), y = r[1] + rnd() * (r[3] - r[1]);
       if (rnd() * maxDensity > density(i, x, y)) continue;   // thin out low-density spots
-      // Direction of the room, plus this tile's own random tilt either way.
-      const deg = roomDirection(x, y) + (rnd() * 2 - 1) * opts.maxTilt;
+      const deg = direction(x, y, rnd() * 2 - 1, opts.maxTilt);
       const poly = corners(x, y, deg, DIM[kind][0], DIM[kind][1], MARGIN);
       let hit = false;
       for (const p of placed) { if ((p.x - x) ** 2 + (p.y - y) ** 2 < 4900 && overlap(poly, p.poly)) { hit = true; break; } }
