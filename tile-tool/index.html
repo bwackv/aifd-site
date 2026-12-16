@@ -97,6 +97,7 @@
         <button class="btn-outline" id="pdf">Download PDF</button>
         <button class="btn-outline" id="psd">Download layered PSD</button>
         <button class="btn-outline" id="png">Download transparent PNG</button>
+        <button class="btn-outline" id="dxf">Download DXF</button>
         <p class="status" id="status"></p>
       </div>
     </div>
@@ -145,13 +146,29 @@ const RECTS = [[733, 5177, 7562, 6607], [8233, 5177, 10112, 6607]];
 // Centres of the five entrances that get slightly more tiles:
 // guest door, main door, kitchen entrance, master bedroom entrance, screen porch entrance.
 const ENTRANCES = [[8850, 6460], [7380, 6455], [5560, 6370], [1690, 6200], [2950, 6270]];
-// Tile sizes in pixels (length, width): long = 2x6 inch, short = 2x4 inch at the plan's scale.
-const DIM = { L: [39.6, 14.7], S: [27.1, 14.7] };
+// Tile sizes in pixels (length, width): long = 6x2 inch, short = 4x2 inch, at 6.25 pixels to the inch.
+const DIM = { L: [37.5, 12.5], S: [25, 12.5] };
 // Tiles that already exist in the drawing (your two sample layers and the two symbols by "MUD").
 // New tiles are kept from landing on top of them.
 const FIXED = [[7418.3, 6436.9, -3.58, 'L'], [7424.6, 6494.5, -17.1, 'S'], [6812.5, 6446.5, 0, 'L'], [6818, 6484.5, 0, 'S']];
-// Tile colours: light grey fill, black outline.
-const FILL = [233, 232, 227], STROKE = 2.2;
+// Tile colours: emerald green fill, black outline.
+const FILL = [80, 200, 120], STROKE = 2.2;
+
+// ================= WHERE TILES MAY NOT GO =================
+// Read off the two plan pictures when the page loads (see buildMasks below). Positions here are in
+// plan-picture pixels. The plans are 1/4" = 1'-0" at 300 pixels per inch, so 1 inch = 6.25 pixels.
+// A tile may run up to 4 inches into a cabinet or piece of furniture, never onto a wall or a control joint.
+const ALLOWANCE = 25;
+// One point on open floor in every room, plus door swings that the drawn arc closes off. The floor is
+// everything reachable from these without crossing a drawn line.
+const SEEDS = [[300, 300], [500, 1450], [1600, 700], [2300, 900], [3000, 300], [4300, 1000], [4500, 300], [5390, 400],
+  [5380, 1000], [5800, 450], [5800, 900], [6400, 400], [6200, 1400], [1500, 1400], [7700, 600], [8700, 300],
+  [8300, 1300], [7700, 1300], [9000, 1100], [1715, 155], [4420, 150]];
+// Furniture whose outline the drawing leaves open, so it has to be given by hand: the living room
+// stairs and the kitchen island.
+const EXTRA_FURNITURE = [[2825, 1000, 3085, 1222], [4432, 551, 4696, 1222]];
+// Filled in once the plans load: for every plan pixel, 0 = free, otherwise off limits.
+let BLOCK = null;
 
 // ================= RANDOM NUMBERS =================
 // A small random-number generator that can be restarted from a seed number,
@@ -195,6 +212,103 @@ function overlap(A, B) {
     }
   }
   return true;
+}
+
+// ================= READING THE PLANS =================
+function buildMasks(F, J, w, h, floorRects, seeds, extra, allowance) {
+  const n = w * h;
+  // Control joints: 3px-thick solid black lines on the joint plan, at least 150px long.
+  const joint = new Uint8Array(n);
+  const blk = i => J[i] < 60;
+  for (let y = 1; y < h - 1; y++) {                       // horizontal
+    let run = 0;
+    for (let x = 0; x <= w; x++) {
+      const i = y * w + x, on = x < w && blk(i) && blk(i - w) && blk(i + w);
+      if (on) run++; else { if (run >= 150) for (let k = x - run; k < x; k++) { joint[y * w + k] = 1; joint[(y - 1) * w + k] = 1; joint[(y + 1) * w + k] = 1; } run = 0; }
+    }
+  }
+  for (let x = 1; x < w - 1; x++) {                       // vertical
+    let run = 0;
+    for (let y = 0; y <= h; y++) {
+      const i = y * w + x, on = y < h && blk(i) && blk(i - 1) && blk(i + 1);
+      if (on) run++; else { if (run >= 150) for (let k = y - run; k < y; k++) { joint[k * w + x] = 1; joint[k * w + x - 1] = 1; joint[k * w + x + 1] = 1; } run = 0; }
+    }
+  }
+  // Grow the joint by its anti-aliased edge pixel on each side.
+  const jointG = grow(joint, w, h, 1);
+  // Walls: the grey poché (value ~141) on the finish plan, grown 4px to take in its black outline.
+  const wall0 = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (F[i] >= 133 && F[i] <= 149) wall0[i] = 1;
+  const wall = grow(openMask(wall0, w, h), w, h, 4);
+  // Open floor: flood from the seed points through light pixels; drawn lines, walls stop it.
+  // The joint lines are drawn on the finish plan too, so they are not treated as a barrier here.
+  const inFloor = new Uint8Array(n);
+  for (const r of floorRects) for (let y = r[1]; y < r[3]; y++) inFloor.fill(1, y * w + r[0], y * w + r[2]);
+  // Where a joint line crosses a drawn line (a bed, a couch), the joint hides that bit of it: count
+  // the joint pixel as drawn when there is ink just past the joint on both sides.
+  const dark = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (F[i] < 245 && !jointG[i]) dark[i] = 1;
+  const past = (i, step, lim) => { for (let k = 1; k <= 6; k++) { const j = i + step * k; if (j < 0 || j >= n || (step === 1 || step === -1) && Math.floor(j / w) !== Math.floor(i / w)) return 0; if (!jointG[j]) return F[j] < 245 ? 1 : 0; } return 0; };
+  for (let i = 0; i < n; i++) if (jointG[i] && F[i] < 245 && ((past(i, -w) && past(i, w)) || (past(i, -1) && past(i, 1)))) dark[i] = 1;
+  const barrier = i => wall[i] || dark[i] || !inFloor[i];
+  const floor = new Uint8Array(n), stack = new Int32Array(n);
+  let sp = 0;
+  for (const s of seeds) { const i = s[1] * w + s[0]; if (!barrier(i) && !floor[i]) { floor[i] = 1; stack[sp++] = i; } }
+  while (sp) {
+    const i = stack[--sp], x = i % w;
+    if (x > 0 && !floor[i - 1] && !barrier(i - 1)) { floor[i - 1] = 1; stack[sp++] = i - 1; }
+    if (x < w - 1 && !floor[i + 1] && !barrier(i + 1)) { floor[i + 1] = 1; stack[sp++] = i + 1; }
+    if (i >= w && !floor[i - w] && !barrier(i - w)) { floor[i - w] = 1; stack[sp++] = i - w; }
+    if (i < n - w && !floor[i + w] && !barrier(i + w)) { floor[i + w] = 1; stack[sp++] = i + w; }
+  }
+  // Furniture: everything inside the floor area that is neither open floor nor wall. A tile may run
+  // `allowance` pixels into it, so only the part deeper than that is off limits.
+  const furn = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (inFloor[i] && !floor[i] && !wall[i]) furn[i] = 1;
+  // Furniture whose outline the drawing leaves open, given by hand: it is taken out of the floor.
+  for (const r of extra) for (let y = r[1]; y < r[3]; y++) for (let x = r[0]; x < r[2]; x++) { const i = y * w + x; if (!wall[i]) { furn[i] = 1; floor[i] = 0; } }
+  const reach = grow(floor, w, h, allowance);
+  // 1 = wall (a tile may cover it up to half its area), 2 = furniture beyond the allowance,
+  // 3 = control joint, 4 = outside the house.
+  const block = new Uint8Array(n);
+  for (let i = 0; i < n; i++) block[i] = wall[i] ? 1 : jointG[i] ? 3 : (furn[i] && !reach[i]) ? 2 : (!inFloor[i] ? 4 : 0);
+  return { block, floor, joint: jointG, wall, furn };
+}
+// Square growth by r pixels (separable max filter).
+function grow(m, w, h, r) {
+  const t = new Uint8Array(w * h), o = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) { let last = -1e9; const row = y * w;
+    for (let x = 0; x < w; x++) { if (m[row + x]) last = x; if (x - last <= r) t[row + x] = 1; }
+    last = 1e9; for (let x = w - 1; x >= 0; x--) { if (m[row + x]) last = x; if (last - x <= r) t[row + x] = 1; } }
+  for (let x = 0; x < w; x++) { let last = -1e9;
+    for (let y = 0; y < h; y++) { if (t[y * w + x]) last = y; if (y - last <= r) o[y * w + x] = 1; }
+    last = 1e9; for (let y = h - 1; y >= 0; y--) { if (t[y * w + x]) last = y; if (last - y <= r) o[y * w + x] = 1; } }
+  return o;
+}
+// Drop specks: keep only pixels whose 5x5 box is mostly set (wall poché is solid, stray grey anti-aliasing is not).
+function openMask(m, w, h) {
+  const o = new Uint8Array(w * h);
+  for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+    let c = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) c += m[(y + dy) * w + x + dx];
+    if (c >= 20) o[y * w + x] = 1;
+  }
+  return grow(o, w, h, 2);
+}
+// True when the tile touches no joint, deep furniture or outside, and is at most half on a wall.
+function clear(x, y, deg, kind) {
+  if (!BLOCK) return true;
+  const W = DIM[kind][0] / 2, H = DIM[kind][1] / 2, t = deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+  const X = x - CROP.x, Y = y - CROP.y, R = Math.hypot(W, H);
+  let area = 0, onWall = 0;
+  for (let py = Math.floor(Y - R); py <= Math.ceil(Y + R); py++) for (let px = Math.floor(X - R); px <= Math.ceil(X + R); px++) {
+    if (px < 0 || py < 0 || px >= CROP.w || py >= CROP.h) return false;
+    const dx = px + 0.5 - X, dy = py + 0.5 - Y;
+    if (Math.abs(dx * c + dy * s) > W || Math.abs(-dx * s + dy * c) > H) continue;
+    const b = BLOCK[py * CROP.w + px];
+    if (b > 1) return false;
+    area++; onWall += b;
+  }
+  return onWall * 2 <= area;
 }
 
 // ================= MAKE ONE RANDOM LAYOUT =================
@@ -253,6 +367,7 @@ function generate(opts) {
       let hit = false;
       for (const p of placed) { if ((p.x - x) ** 2 + (p.y - y) ** 2 < 4900 && overlap(poly, p.poly)) { hit = true; break; } }
       if (hit) continue;                              // would overlap another tile: try a new spot
+      if (!clear(x, y, deg, kind)) continue;          // would touch a wall, a joint or furniture
       placed.push({ x, y, poly });
       tiles.push({ x, y, deg, kind });
       break;
@@ -442,7 +557,7 @@ function draw() {
     const W = DIM[t.kind][0], H = DIM[t.kind][1];
     ctx.save(); ctx.translate(t.x - CROP.x, t.y - CROP.y); ctx.rotate(t.deg * Math.PI / 180);
     ctx.fillStyle = '#000'; ctx.fillRect(-W / 2, -H / 2, W, H);                                     // black outline
-    ctx.fillStyle = 'rgb(233,232,227)'; ctx.fillRect(-W / 2 + STROKE, -H / 2 + STROKE, W - 2 * STROKE, H - 2 * STROKE);  // grey fill
+    ctx.fillStyle = 'rgb(' + FILL + ')'; ctx.fillRect(-W / 2 + STROKE, -H / 2 + STROKE, W - 2 * STROKE, H - 2 * STROKE);  // green fill
     ctx.restore();
    }
   }
@@ -487,6 +602,21 @@ async function downloadPng() {
   save(parts, 'tile-scatter-' + tiles.length + '.png', 'image/png');
   $('status').textContent = 'PNG saved (' + tiles.length + ' tiles).';
 }
+// Every tile as a closed outline in real-world inches (6.25 plan pixels = 1 inch), long and short
+// tiles on their own layers. AutoCAD and Revit open DXF directly.
+function downloadDxf() {
+  const PX = 6.25, out = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$INSUNITS', '70', '1', '0', 'ENDSEC',
+    '0', 'SECTION', '2', 'ENTITIES'];
+  for (const t of tiles) {
+    out.push('0', 'POLYLINE', '8', t.kind === 'L' ? 'TILE-LONG' : 'TILE-SHORT', '62', '3', '66', '1', '10', '0', '20', '0', '30', '0', '70', '1');
+    for (const p of corners(t.x, t.y, t.deg, DIM[t.kind][0], DIM[t.kind][1], 0))
+      out.push('0', 'VERTEX', '8', t.kind === 'L' ? 'TILE-LONG' : 'TILE-SHORT', '10', (p[0] / PX).toFixed(4), '20', ((DOC_H - p[1]) / PX).toFixed(4), '30', '0');
+    out.push('0', 'SEQEND');
+  }
+  out.push('0', 'ENDSEC', '0', 'EOF');
+  save([out.join('\r\n') + '\r\n'], 'tile-scatter-' + tiles.length + '.dxf', 'application/dxf');
+  $('status').textContent = 'DXF saved (' + tiles.length + ' tiles).';
+}
 // Both plans on one PDF page, control joint plan above the finish plan, with white space between
 // them and round the edge. The plans are 300 pixels per inch, so they print at the drawing's real
 // 1/4" = 1'-0" scale.
@@ -520,7 +650,7 @@ async function downloadPdf() {
   $('status').textContent = 'PDF saved (' + tiles.length + ' tiles).';
 }
 // Wire up the buttons and the zoom slider, then show a first layout once both plan pictures load.
-$('regen').onclick = regenerate; $('psd').onclick = downloadPsd; $('png').onclick = downloadPng; $('pdf').onclick = downloadPdf;
+$('regen').onclick = regenerate; $('psd').onclick = downloadPsd; $('png').onclick = downloadPng; $('pdf').onclick = downloadPdf; $('dxf').onclick = downloadDxf;
 // Zoom both plans together, holding the middle of the view in place; past 100% a plan can be
 // dragged around like Photoshop's hand tool, and the two stay scrolled to the same spot.
 const boxes = [...document.querySelectorAll('.plan-box')];
@@ -556,7 +686,21 @@ for (const b of boxes) {
 }
 plans.finish.src = $('planData').textContent.trim();
 plans.joint.src = $('jointData').textContent.trim();
-Promise.all([plans.finish.decode(), plans.joint.decode()]).then(() => { for (const sh of SHEETS) { $(sh.view).width = CROP.w; $(sh.view).height = CROP.h; } regenerate(); });
+// One channel of a plan picture, as a plain array of grey values.
+function grey(img) {
+  const cv = document.createElement('canvas'); cv.width = CROP.w; cv.height = CROP.h;
+  const ctx = cv.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0);
+  const d = ctx.getImageData(0, 0, CROP.w, CROP.h).data, g = new Uint8Array(CROP.w * CROP.h);
+  for (let i = 0; i < g.length; i++) g[i] = d[i * 4];
+  return g;
+}
+Promise.all([plans.finish.decode(), plans.joint.decode()]).then(async () => {
+  for (const sh of SHEETS) { $(sh.view).width = CROP.w; $(sh.view).height = CROP.h; }
+  $('status').textContent = 'Reading walls, furniture and control joints...'; await pause();
+  const floorRects = RECTS.map(r => [r[0] - CROP.x, r[1] - CROP.y, r[2] - CROP.x, r[3] - CROP.y]);
+  BLOCK = buildMasks(grey(plans.finish), grey(plans.joint), CROP.w, CROP.h, floorRects, SEEDS, EXTRA_FURNITURE, ALLOWANCE).block;
+  regenerate();
+});
 
 </script>
 
