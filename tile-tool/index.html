@@ -30,6 +30,9 @@
 .bar select{padding:var(--s1);font:inherit;font-size:0.95rem;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:0;}
 .plan-box canvas{cursor:pointer;}
 .plan-box.zoomed canvas{cursor:inherit;}
+/* Redistribute: a wand whose tip is the click point. */
+.wand .plan-box canvas,.wand .plan-box.zoomed{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cpath d='M9 9L26 26' stroke='%23000' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M9 9L26 26' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M5 0L6.4 3.6 10 5 6.4 6.4 5 10 3.6 6.4 0 5 3.6 3.6z' fill='%23000'/%3E%3C/svg%3E") 5 5,crosshair;}
+#wand[aria-pressed=true]{background:var(--fg);color:var(--bg);}
 .actions{display:flex;flex-wrap:wrap;gap:var(--s2);padding-bottom:var(--s2);background:var(--bg);}
 
 .status{min-height:1.4em;margin:0;font-size:0.9rem;}
@@ -77,7 +80,7 @@
   <div class="band">
     <div class="rail">
       <p class="sec"><span class="num">01</span>Layout</p>
-      <p class="note">Change a number, then press Regenerate. To redo one room, pick it from the list or click it on a plan, then press Regenerate room. Zoomed in, drag a plan to move around.</p>
+      <p class="note">Change a number, then press Regenerate. To redo one room, pick it from the list or click it on a plan, then press Regenerate room. Press Redistribute, then click a tile to send it somewhere else. Zoomed in, drag a plan to move around.</p>
     </div>
     <div class="main">
       <div class="bar">
@@ -91,6 +94,7 @@
       <div class="bar">
         <label>Room<select id="room"></select></label>
         <button class="btn-outline" id="regenRoom">Regenerate room</button>
+        <button class="btn-outline" id="wand" aria-pressed="false">Redistribute</button>
       </div>
       <div class="actions">
         <button class="btn" id="regen">Regenerate</button>
@@ -609,6 +613,31 @@ function regenerateRoom() {
   const nl = tiles.filter(t => t.kind === 'L').length;
   $('status').textContent = room + ': ' + added.length + ' new tiles. ' + tiles.length + ' tiles in all: ' + nl + ' long, ' + (tiles.length - nl) + ' short';
 }
+// Redistribute: take the tile under a click and put one of the same size somewhere else, picked the way a
+// full regenerate picks spots (same density, direction and rules), away from where it was and clear of
+// every other tile.
+// The tile nearest a click, if its middle is within `reach` plan pixels (tiles are only a few screen pixels
+// across at 100%, so the click doesn't have to land exactly on one).
+function tileAt(x, y, reach) {
+  let best = -1, bestD = reach;
+  tiles.forEach((t, i) => { const d = Math.hypot(x - t.x, y - t.y); if (d < bestD) { best = i; bestD = d; } });
+  return best;
+}
+function redistribute(i) {
+  const old = tiles[i], rest = tiles.filter((t, k) => k !== i);
+  const poly = t => corners(t.x, t.y, t.deg, DIM[t.kind][0], DIM[t.kind][1], 4);
+  const others = rest.map(t => ({ x: t.x, y: t.y, p: poly(t) }));
+  for (let pass = 0; pass < 5; pass++) {
+    const pick = generate(settings()).find(t => t.kind === old.kind && Math.hypot(t.x - old.x, t.y - old.y) > 300 &&
+      !others.some(k => (k.x - t.x) ** 2 + (k.y - t.y) ** 2 < 4900 && overlap(poly(t), k.p)));
+    if (pick) {
+      tiles = rest.concat(pick); sprites = null; draw();
+      $('status').textContent = 'Moved a ' + (old.kind === 'L' ? 'long' : 'short') + ' tile' + (roomAt(pick.x, pick.y) ? ' to ' + roomAt(pick.x, pick.y) : '') + '.';
+      return;
+    }
+  }
+  $('status').textContent = 'No free spot found for that tile.';
+}
 // Hand a finished file to the browser as a download.
 function save(parts, name, type) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, { type })); a.download = name;
@@ -690,13 +719,21 @@ $('zoom').oninput = () => {
 };
 $('room').innerHTML = '<option value="">Choose a room</option>' + Object.keys(ROOMS).map(n => '<option>' + n + '</option>').join('');
 $('room').onchange = draw; $('regenRoom').onclick = regenerateRoom;
+$('wand').onclick = () => {
+  const on = $('wand').getAttribute('aria-pressed') !== 'true';
+  $('wand').setAttribute('aria-pressed', on); document.body.classList.toggle('wand', on);
+  $('status').textContent = on ? 'Click a tile to move it. Press Redistribute again to stop.' : '';
+};
 for (const b of boxes) {
   let drag = null, down = null;
-  // A click that did not move picks the room under it; a drag only pans.
+  // A click that did not move picks the room under it, or with Redistribute on, moves the tile under it;
+  // a drag only pans.
   b.addEventListener('click', e => {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
     const cv = b.firstElementChild, r = cv.getBoundingClientRect();
-    const room = roomAt(CROP.x + (e.clientX - r.left) / r.width * CROP.w, CROP.y + (e.clientY - r.top) / r.height * CROP.h);
+    const x = CROP.x + (e.clientX - r.left) / r.width * CROP.w, y = CROP.y + (e.clientY - r.top) / r.height * CROP.h;
+    if (document.body.classList.contains('wand')) { const i = tileAt(x, y, Math.max(25, 12 * CROP.w / r.width)); if (i >= 0) redistribute(i); return; }
+    const room = roomAt(x, y);
     if (room) { $('room').value = room; draw(); }
   });
   b.addEventListener('pointerdown', e => {
