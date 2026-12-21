@@ -552,7 +552,8 @@ let tiles = [], sprites = null;
 const $ = id => document.getElementById(id);
 const plans = { finish: new Image(), joint: new Image() };
 // The rooms, in plan-picture pixels (left, top, right, bottom); a room that is not one rectangle is
-// several. The unlabelled hall along the main house is a room of its own.
+// several. The unlabelled hall along the main house is a room of its own; Hall 1, the linen end of it
+// below Bath 1, belongs to the primary suite.
 const ROOMS = {
   'Bedroom 1': [[85, 95, 1140, 1030]],
   'W.I.C.': [[85, 1030, 1140, 1530]],
@@ -567,7 +568,8 @@ const ROOMS = {
   'PWDR': [[5605, 640, 6000, 1055]],
   'Bedroom 2': [[6000, 95, 6890, 800], [6430, 800, 6890, 1220]],
   'Mud': [[5605, 1055, 6000, 1220], [6000, 800, 6430, 1220], [5960, 1220, 6890, 1530]],
-  'Hall': [[1140, 1220, 5960, 1530]],
+  'Hall 1': [[1140, 1220, 1800, 1530]],
+  'Hall': [[1800, 1220, 5960, 1530]],
   'Library': [[7560, 95, 8345, 960]],
   'Kitchenette': [[7560, 960, 8010, 1530]],
   'Entry': [[8010, 960, 8750, 1530]],
@@ -575,7 +577,7 @@ const ROOMS = {
   'Bath 3': [[8750, 960, 9460, 1530]]
 };
 // Groups of rooms that can be picked and regenerated as a whole.
-const GROUPS = { 'Primary suite': ['Bedroom 1', 'W.I.C.', 'Bath 1'], 'Guest house': ['Library', 'Kitchenette', 'Entry', 'Bedroom 3', 'Bath 3'] };
+const GROUPS = { 'Primary suite': ['Bedroom 1', 'W.I.C.', 'Bath 1', 'Hall 1'], 'Guest house': ['Library', 'Kitchenette', 'Entry', 'Bedroom 3', 'Bath 3'] };
 const rectsOf = name => GROUPS[name] ? GROUPS[name].flatMap(n => ROOMS[n]) : ROOMS[name];
 const inRoom = (name, x, y) => rectsOf(name).some(r => x - CROP.x >= r[0] && x - CROP.x < r[2] && y - CROP.y >= r[1] && y - CROP.y < r[3]);
 const roomAt = (x, y) => Object.keys(ROOMS).find(n => inRoom(n, x, y));
@@ -810,7 +812,7 @@ const SHEET_AREAS = [
     { label: 'Bedroom 1', rooms: ['Bedroom 1'], at: [811, 301, 351], joint: [823, 358, 409] },
     { label: 'W.I.C.', rooms: ['W.I.C.'], at: [746, 1412, 1463], joint: [301, 1282, 1332] },
     { label: 'Bath 1', rooms: ['Bath 1'], at: [1524, 769, 819], joint: [1455, 831, 880] },
-    { label: 'Hall 1', rooms: ['Hall'], part: [1140, 1220, 1800, 1530] }] },
+    { label: 'Hall 1', rooms: ['Hall 1'] }] },
   { name: 'Living room', crop: [2735, 65, 3790, 1250], counts: [
     { label: 'Living', rooms: ['Living'], at: [3042, 520, 599], joint: [3070, 860, 937] }] },
   { name: 'Guest house', crop: [7530, 65, 9490, 1560], counts: [
@@ -886,7 +888,7 @@ async function downloadSheets(plan, kind) {
       if (!name) {                                    // room without a name on the plan: find it a spot
         ctx.font = 'bold ' + NAME * K / 0.72 + 'px Helvetica, Arial, sans-serif';
         const w = Math.max(...lines.map(s => ctx.measureText(s).width)) / K + 20, h = NAME + 11 + 2 * (GAP + COUNT) + 30;
-        const [lx, ly] = labelSpot([part], w, h);
+        const [lx, ly] = labelSpot(part ? [part] : rooms.flatMap(r => ROOMS[r]), w, h);
         cx = lx + w / 2; top = ly + 10; under = top + NAME + 11;
       }
       if (!name) {                                    // the name itself, underlined like the plan's
