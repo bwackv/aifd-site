@@ -82,7 +82,7 @@
   <div class="band">
     <div class="rail">
       <p class="sec"><span class="num">01</span>Layout</p>
-      <p class="note">Change a number, then press Regenerate. To redo one room, pick it from the list or click it on a plan, then press Regenerate room. Lock room keeps a room as it is when you press Regenerate. Press Redistribute, then click a tile to send it somewhere else. Move tile drags a tile, Remove tile takes one out, Add tile puts one where you click. Zoomed in, drag a plan to move around.</p>
+      <p class="note">Change a number, then press Regenerate. To redo one room, pick it from the list or click it on a plan, then press Regenerate room; Tiles in room sets how many it gets (fewer drops the total). Lock room keeps a room as it is when you press Regenerate. Press Redistribute, then click a tile to send it somewhere else. Move tile drags a tile, Remove tile takes one out, Add tile puts one where you click. Zoomed in, drag a plan to move around.</p>
     </div>
     <div class="main">
       <div class="bar">
@@ -95,6 +95,7 @@
       </div>
       <div class="bar">
         <label>Room<select id="room"></select></label>
+        <label>Tiles in room<input id="roomCount" type="number" min="0"></label>
         <button class="btn-outline" id="regenRoom">Regenerate room</button>
         <button class="btn-outline" id="lock">Lock room</button>
         <button class="btn-outline" data-tool="wand" aria-pressed="false">Redistribute</button>
@@ -647,7 +648,12 @@ function toggleLock() {
   showLock(); draw();
   $('status').textContent = locked.size ? 'Locked: ' + [...locked].join(', ') : 'Nothing locked.';
 }
-const showLock = () => { $('lock').textContent = locked.has($('room').value) ? 'Unlock room' : 'Lock room'; };
+// When a room is picked: the lock button's label, and the room's present count in Tiles in room.
+const showLock = () => {
+  const room = $('room').value;
+  $('lock').textContent = locked.has(room) ? 'Unlock room' : 'Lock room';
+  $('roomCount').value = room ? tiles.filter(t => inRoom(room, t.x, t.y)).length : '';
+};
 // The running total, shown after every change.
 function count() {
   const nl = tiles.filter(t => t.kind === 'L').length;
@@ -671,19 +677,26 @@ function addTile(x, y) {
   tiles.push(t); sprites = null; draw();
   $('status').textContent = 'Added a ' + (t.kind === 'L' ? 'long' : 'short') + ' tile. ' + count();
 }
-// Redo one room: lay out a whole fresh floor with the current settings and take only its tiles in that
-// room, so the room gets the same density and entrance build-up as a full regenerate. Tiles elsewhere
-// stay; a new tile that would overlap one just over the room's edge is dropped.
+// Redo one room with the number in Tiles in room: take that many tiles (split long/short by the setting)
+// from fresh full layouts, so they land with the same density and entrance build-up as a full regenerate.
+// Tiles elsewhere stay; a new tile that would overlap one just over the room's edge is skipped.
 function regenerateRoom() {
   const room = $('room').value;
   if (!room) { $('status').textContent = 'Pick a room first.'; return; }
-  const kept = tiles.filter(t => !inRoom(room, t.x, t.y));
+  const opts = settings(), N = Math.max(0, Math.round(+$('roomCount').value) || 0), nLong = Math.round(N * opts.longPct / 100);
+  const kept = tiles.filter(t => !inRoom(room, t.x, t.y)), want = { L: nLong, S: N - nLong };
   const poly = t => corners(t.x, t.y, t.deg, DIM[t.kind][0], DIM[t.kind][1], 4);
-  const edge = kept.map(t => ({ x: t.x, y: t.y, p: poly(t) }));
-  const added = generate(settings()).filter(t => inRoom(room, t.x, t.y) &&
-    !edge.some(k => (k.x - t.x) ** 2 + (k.y - t.y) ** 2 < 4900 && overlap(poly(t), k.p)));
+  const placed = kept.map(t => ({ x: t.x, y: t.y, p: poly(t) })), added = [];
+  for (let pass = 0; pass < 40 && (want.L > 0 || want.S > 0); pass++) {
+    for (const t of generate({ ...opts, seed: Math.floor(Math.random() * 4294967296) })) {
+      if (want[t.kind] <= 0 || !inRoom(room, t.x, t.y)) continue;
+      const p = poly(t);
+      if (placed.some(k => (k.x - t.x) ** 2 + (k.y - t.y) ** 2 < 4900 && overlap(p, k.p))) continue;
+      added.push(t); placed.push({ x: t.x, y: t.y, p }); want[t.kind]--;
+    }
+  }
   tiles = kept.concat(added); sprites = null; draw();
-  $('status').textContent = room + ': ' + added.length + ' new tiles. ' + count();
+  $('status').textContent = room + ': ' + added.length + ' tiles' + (added.length < N ? ' (no room for more)' : '') + '. ' + count();
 }
 // Redistribute: take the tile under a click and put one of the same size somewhere else in the same room,
 // picked the way a full regenerate picks spots (same density, direction and rules), at least about 2 feet
