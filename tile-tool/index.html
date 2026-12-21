@@ -102,6 +102,7 @@
         <button class="btn-outline" id="psd">Download layered PSD</button>
         <button class="btn-outline" id="png">Download transparent PNG</button>
         <button class="btn-outline" id="dxf">Download DXF</button>
+        <button class="btn-outline" id="sheets">Download 11&times;17 sheets</button>
         <p class="status" id="status"></p>
       </div>
     </div>
@@ -130,6 +131,7 @@
       <p>The PSD and PNG are the tiles alone on the full 12319 &times; 8794 pixel canvas, so they line up with the plan file.</p>
       <p>PSD: open it, then Layer &gt; Duplicate Group on &ldquo;tile scatter&rdquo; and pick the plan file as the destination.</p>
       <p>PNG: File &gt; Place Embedded into the plan file and accept without moving it.</p>
+      <p>11&times;17 sheets: a PDF with one page per area at 1/2&Prime; = 1&prime;-0&Prime;, each room&rsquo;s tile count in red. Print at actual size, landscape.</p>
     </div>
   </div>
 
@@ -677,6 +679,31 @@ function downloadDxf() {
   save([out.join('\r\n') + '\r\n'], 'tile-scatter-' + tiles.length + '.dxf', 'application/dxf');
   $('status').textContent = 'DXF saved (' + tiles.length + ' tiles).';
 }
+// A PDF built from JPEG pictures. Each page is { w, h, images: [{ jpg, pw, ph, x, y, w, h }] }, in points.
+function makePdf(pages) {
+  const objs = [ascii('<< /Type /Catalog /Pages 2 0 R >>'), null], kids = [];
+  for (const pg of pages) {
+    const page = objs.length; objs.push(null); kids.push((page + 1) + ' 0 R');
+    let paint = '', names = '';
+    for (const im of pg.images) {
+      const n = objs.length + 1;
+      objs.push(join([ascii('<< /Type /XObject /Subtype /Image /Width ' + im.pw + ' /Height ' + im.ph + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + im.jpg.length + ' >>\nstream\n'), im.jpg, ascii('\nendstream')]));
+      names += '/Im' + n + ' ' + n + ' 0 R ';
+      paint += 'q ' + im.w + ' 0 0 ' + im.h + ' ' + im.x + ' ' + im.y + ' cm /Im' + n + ' Do Q\n';
+    }
+    objs.push(ascii('<< /Length ' + paint.length + ' >>\nstream\n' + paint + 'endstream'));
+    objs[page] = ascii('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pg.w + ' ' + pg.h + '] /Resources << /XObject << ' + names + '>> >> /Contents ' + objs.length + ' 0 R >>');
+  }
+  objs[1] = ascii('<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + pages.length + ' >>');
+  const parts = [ascii('%PDF-1.4\n')], offsets = [];
+  let at = parts[0].length;
+  objs.forEach((o, i) => { const b = join([ascii((i + 1) + ' 0 obj\n'), o, ascii('\nendobj\n')]); offsets.push(at); at += b.length; parts.push(b); });
+  let xref = 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n';
+  for (const o of offsets) xref += String(o).padStart(10, '0') + ' 00000 n \n';
+  parts.push(ascii(xref + 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + at + '\n%%EOF\n'));
+  return parts;
+}
+const jpeg = async cv => new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.95))).arrayBuffer());
 // Both plans on one PDF page, control joint plan above the finish plan, with white space between
 // them and round the edge. The plans are 300 pixels per inch, so they print at the drawing's real
 // 1/4" = 1'-0" scale.
@@ -685,32 +712,102 @@ async function downloadPdf() {
   const MARGIN = 36, GAP = 144;                       // points: half an inch round the edge, two inches between
   const w = CROP.w * 72 / 300, h = CROP.h * 72 / 300;
   const pageW = w + 2 * MARGIN, pageH = 2 * h + GAP + 2 * MARGIN;
-  const objs = [ascii('<< /Type /Catalog /Pages 2 0 R >>'), ascii('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'), null];
-  const names = [];
-  let paint = '';
-  SHEETS.forEach((sh, i) => {
-    const y = pageH - MARGIN - h - i * (h + GAP);     // PDF measures up from the bottom
-    names.push('/Im' + i + ' ' + (4 + i) + ' 0 R');
-    paint += 'q ' + w + ' 0 0 ' + h + ' ' + MARGIN + ' ' + y + ' cm /Im' + i + ' Do Q\n';
-  });
-  for (const sh of SHEETS) {
-    const cv = $(sh.view);
-    const jpg = new Uint8Array(await (await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.95))).arrayBuffer());
-    objs.push(join([ascii('<< /Type /XObject /Subtype /Image /Width ' + cv.width + ' /Height ' + cv.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>\nstream\n'), jpg, ascii('\nendstream')]));
+  const images = [];
+  for (const [i, sh] of SHEETS.entries()) {
+    const cv = $(sh.view);                            // PDF measures up from the bottom
+    images.push({ jpg: await jpeg(cv), pw: cv.width, ph: cv.height, x: MARGIN, y: pageH - MARGIN - h - i * (h + GAP), w, h });
   }
-  objs.push(ascii('<< /Length ' + paint.length + ' >>\nstream\n' + paint + 'endstream'));
-  objs[2] = ascii('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pageW + ' ' + pageH + '] /Resources << /XObject << ' + names.join(' ') + ' >> >> /Contents ' + objs.length + ' 0 R >>');
-  const parts = [ascii('%PDF-1.4\n')], offsets = [];
-  let at = parts[0].length;
-  objs.forEach((o, i) => { const b = join([ascii((i + 1) + ' 0 obj\n'), o, ascii('\nendobj\n')]); offsets.push(at); at += b.length; parts.push(b); });
-  let xref = 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n';
-  for (const o of offsets) xref += String(o).padStart(10, '0') + ' 00000 n \n';
-  parts.push(ascii(xref + 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + at + '\n%%EOF\n'));
-  save(parts, 'woody-row-tile-tool-' + tiles.length + '.pdf', 'application/pdf');
+  save(makePdf([{ w: pageW, h: pageH, images }]), 'woody-row-tile-tool-' + tiles.length + '.pdf', 'application/pdf');
   $('status').textContent = 'PDF saved (' + tiles.length + ' tiles).';
 }
+// ================= 11x17 PLACEMENT SHEETS =================
+// One landscape 11x17 page per area of the finish plan, at twice the drawing's scale (1/2" = 1'-0"),
+// with every room's tile count in large red text. Areas are plan-picture x ranges.
+const AREAS = [[85, 1800], [1800, 3760], [3760, 5160], [5160, 6890], [7560, 9460]];
+const areaOf = px => { let best = 0, bd = Infinity; AREAS.forEach(([a, b], i) => { const d = px < a ? a - px : px >= b ? px - b + 1 : 0; if (d < bd) { bd = d; best = i; } }); return best; };
+// The room a tile is in; one just outside every room rectangle goes to the nearest room, so the counts add up.
+function roomOf(x, y) {
+  const found = roomAt(x, y); if (found) return found;
+  const px = x - CROP.x, py = y - CROP.y; let best, bd = Infinity;
+  for (const [name, rects] of Object.entries(ROOMS)) for (const r of rects) {
+    const d = Math.hypot(Math.max(r[0] - px, 0, px - r[2]), Math.max(r[1] - py, 0, py - r[3]));
+    if (d < bd) { bd = d; best = name; }
+  }
+  return best;
+}
+let INK = null;                                       // the finish plan's grey values, for finding empty floor
+// Where a label of bw x bh plan pixels goes in a room: inside one of its rectangles, over as few tiles and
+// as little drawing as possible, near the middle.
+function labelSpot(rects, bw, bh) {
+  let best = null, bestScore = Infinity;
+  for (const r of rects) {
+    const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
+    for (let y = r[1] + 15; y + bh <= r[3] - 15; y += 20) for (let x = r[0] + 15; x + bw <= r[2] - 15; x += 20) {
+      let hit = 0, ink = 0;
+      for (const t of tiles) { const tx = t.x - CROP.x, ty = t.y - CROP.y; if (tx > x - 20 && tx < x + bw + 20 && ty > y - 20 && ty < y + bh + 20) hit++; }
+      for (let v = y; v < y + bh; v += 6) for (let u = x; u < x + bw; u += 6) if (INK[v * CROP.w + u] < 200) ink++;
+      const score = hit * 1e6 + ink * 50 + Math.hypot(x + bw / 2 - cx, y + bh / 2 - cy);
+      if (score < bestScore) { bestScore = score; best = [x, y]; }
+    }
+  }
+  if (best) return best;
+  const r = rects.reduce((m, q) => (q[2] - q[0]) * (q[3] - q[1]) > (m[2] - m[0]) * (m[3] - m[1]) ? q : m);
+  return [(r[0] + r[2] - bw) / 2, (r[1] + r[3] - bh) / 2];
+}
+async function downloadSheets() {
+  const DPI = 300, PW = 17 * DPI, PH = 11 * DPI, K = 2;   // plan pixels are 1/4" scale at 300 ppi; doubled = 1/2"
+  const Y0 = 65, Y1 = 1560, PAD = 30, M = 75, TOP = 190, RED = '#d40000';
+  const FONT = px => 'bold ' + px + 'px Helvetica, Arial, sans-serif';
+  const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH;
+  const ctx = cv.getContext('2d'), pages = [];
+  const where = tiles.map(t => ({ t, area: areaOf(t.x - CROP.x), room: roomOf(t.x, t.y) }));
+  for (const [n, [a, b]] of AREAS.entries()) {
+    $('status').textContent = 'Building sheet ' + (n + 1) + ' of ' + AREAS.length + '...'; await pause();
+    const x0 = a - PAD, x1 = b + PAD, ox = (PW - (x1 - x0) * K) / 2;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, PW, PH);
+    // The plan and its tiles.
+    ctx.save(); ctx.beginPath(); ctx.rect(ox, TOP, (x1 - x0) * K, (Y1 - Y0) * K); ctx.clip();
+    ctx.setTransform(K, 0, 0, K, ox - x0 * K, TOP - Y0 * K);
+    ctx.drawImage(plans.finish, 0, 0);
+    for (const t of tiles) {
+      const W = DIM[t.kind][0], H = DIM[t.kind][1];
+      ctx.save(); ctx.translate(t.x - CROP.x, t.y - CROP.y); ctx.rotate(t.deg * Math.PI / 180);
+      ctx.fillStyle = '#000'; ctx.fillRect(-W / 2, -H / 2, W, H);
+      ctx.fillStyle = 'rgb(' + FILL + ')'; ctx.fillRect(-W / 2 + STROKE, -H / 2 + STROKE, W - 2 * STROKE, H - 2 * STROKE);
+      ctx.restore();
+    }
+    ctx.restore();
+    // Each room's count, in the room. Rooms that run across sheets (the hall) count only their part here.
+    const here = where.filter(w => w.area === n);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round';
+    for (const [name, rects] of Object.entries(ROOMS)) {
+      const part = rects.map(r => [Math.max(r[0], a), r[1], Math.min(r[2], b), r[3]]).filter(r => r[0] < r[2]);
+      if (!part.length) continue;
+      const mine = here.filter(w => w.room === name), nl = mine.filter(w => w.t.kind === 'L').length;
+      const lines = [[name, 70], [plural(mine.length, 'TILE'), 160], [nl + ' long, ' + (mine.length - nl) + ' short', 70]];
+      let bw = 0; for (const [s, px] of lines) { ctx.font = FONT(px); bw = Math.max(bw, ctx.measureText(s).width); }
+      const bh = 70 + 20 + 160 + 20 + 70, [lx, ly] = labelSpot(part, (bw + 40) / K, (bh + 40) / K);
+      let y = TOP + (ly - Y0) * K + 20; const x = ox + (lx - x0) * K + (bw + 40) / 2;
+      for (const [s, px] of lines) {
+        ctx.font = FONT(px); ctx.lineWidth = px / 5; ctx.strokeStyle = '#fff'; ctx.strokeText(s, x, y);
+        ctx.fillStyle = RED; ctx.fillText(s, x, y); y += px + 20;
+      }
+    }
+    // Heading: which sheet, and this sheet's total.
+    const nl = here.filter(w => w.t.kind === 'L').length;
+    ctx.textBaseline = 'alphabetic'; ctx.font = FONT(64);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#000';
+    ctx.fillText('WOODY ROW HOUSE TILE PLACEMENT  ·  SHEET ' + (n + 1) + ' OF ' + AREAS.length + '  ·  ' + tiles.length + '-TILE LAYOUT  ·  1/2" = 1\'-0"', M, M + 64);
+    ctx.textAlign = 'right'; ctx.fillStyle = RED;
+    ctx.fillText(plural(here.length, 'tile') + ' on this sheet: ' + nl + ' long (6×2), ' + (here.length - nl) + ' short (4×2)', PW - M, M + 64);
+    pages.push({ w: 1224, h: 792, images: [{ jpg: await jpeg(cv), pw: PW, ph: PH, x: 0, y: 0, w: 1224, h: 792 }] });
+  }
+  save(makePdf(pages), 'woody-row-tile-sheets-11x17-' + tiles.length + '.pdf', 'application/pdf');
+  $('status').textContent = '11x17 sheets saved (' + AREAS.length + ' pages, ' + tiles.length + ' tiles).';
+}
 // Wire up the buttons and the zoom slider, then show a first layout once both plan pictures load.
-$('regen').onclick = regenerate; $('psd').onclick = downloadPsd; $('png').onclick = downloadPng; $('pdf').onclick = downloadPdf; $('dxf').onclick = downloadDxf;
+$('regen').onclick = regenerate; $('psd').onclick = downloadPsd; $('png').onclick = downloadPng; $('pdf').onclick = downloadPdf; $('dxf').onclick = downloadDxf; $('sheets').onclick = downloadSheets;
 // Zoom both plans together, holding the middle of the view in place; past 100% a plan can be
 // dragged around like Photoshop's hand tool, and the two stay scrolled to the same spot.
 const boxes = [...document.querySelectorAll('.plan-box')];
@@ -766,7 +863,8 @@ Promise.all([plans.finish.decode(), plans.joint.decode()]).then(async () => {
   for (const sh of SHEETS) { $(sh.view).width = CROP.w; $(sh.view).height = CROP.h; }
   $('status').textContent = 'Reading walls, furniture and control joints...'; await pause();
   const floorRects = RECTS.map(r => [r[0] - CROP.x, r[1] - CROP.y, r[2] - CROP.x, r[3] - CROP.y]);
-  BLOCK = buildMasks(grey(plans.finish), grey(plans.joint), CROP.w, CROP.h, floorRects, SEEDS, EXTRA_FURNITURE, ALLOWANCE, FIXTURES, OPEN_UNDER, NO_TILES).block;
+  INK = grey(plans.finish);
+  BLOCK = buildMasks(INK, grey(plans.joint), CROP.w, CROP.h, floorRects, SEEDS, EXTRA_FURNITURE, ALLOWANCE, FIXTURES, OPEN_UNDER, NO_TILES).block;
   regenerate();
 });
 
