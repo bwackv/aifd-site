@@ -32,7 +32,9 @@
 .plan-box.zoomed canvas{cursor:inherit;}
 /* Redistribute: a wand whose tip is the click point. */
 .wand .plan-box canvas,.wand .plan-box.zoomed{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cpath d='M9 9L26 26' stroke='%23000' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M9 9L26 26' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M5 0L6.4 3.6 10 5 6.4 6.4 5 10 3.6 6.4 0 5 3.6 3.6z' fill='%23000'/%3E%3C/svg%3E") 5 5,crosshair;}
-#wand[aria-pressed=true]{background:var(--fg);color:var(--bg);}
+[data-tool][aria-pressed=true]{background:var(--fg);color:var(--bg);}
+.move .plan-box canvas,.move .plan-box.zoomed{cursor:move;}
+.remove .plan-box canvas,.remove .plan-box.zoomed,.add .plan-box canvas,.add .plan-box.zoomed{cursor:crosshair;}
 .actions{display:flex;flex-wrap:wrap;gap:var(--s2);padding-bottom:var(--s2);background:var(--bg);}
 
 .status{min-height:1.4em;margin:0;font-size:0.9rem;}
@@ -80,7 +82,7 @@
   <div class="band">
     <div class="rail">
       <p class="sec"><span class="num">01</span>Layout</p>
-      <p class="note">Change a number, then press Regenerate. To redo one room, pick it from the list or click it on a plan, then press Regenerate room. Press Redistribute, then click a tile to send it somewhere else. Zoomed in, drag a plan to move around.</p>
+      <p class="note">Change a number, then press Regenerate. To redo one room, pick it from the list or click it on a plan, then press Regenerate room. Press Redistribute, then click a tile to send it somewhere else. Move tile drags a tile, Remove tile takes one out, Add tile puts one where you click. Zoomed in, drag a plan to move around.</p>
     </div>
     <div class="main">
       <div class="bar">
@@ -94,7 +96,11 @@
       <div class="bar">
         <label>Room<select id="room"></select></label>
         <button class="btn-outline" id="regenRoom">Regenerate room</button>
-        <button class="btn-outline" id="wand" aria-pressed="false">Redistribute</button>
+        <button class="btn-outline" data-tool="wand" aria-pressed="false">Redistribute</button>
+        <button class="btn-outline" data-tool="move" aria-pressed="false">Move tile</button>
+        <button class="btn-outline" data-tool="remove" aria-pressed="false">Remove tile</button>
+        <button class="btn-outline" data-tool="add" aria-pressed="false">Add tile</button>
+        <label>Tile to add<select id="addKind"><option value="L">Long 6&times;2</option><option value="S">Short 4&times;2</option></select></label>
       </div>
       <div class="actions">
         <button class="btn" id="regen">Regenerate</button>
@@ -593,20 +599,43 @@ function draw() {
      for (const r of rectsOf(room)) ctx.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
      ctx.globalAlpha = 1;
    }
-   for (const t of tiles) {
+   tiles.forEach((t, i) => {
     const W = DIM[t.kind][0], H = DIM[t.kind][1];
     ctx.save(); ctx.translate(t.x - CROP.x, t.y - CROP.y); ctx.rotate(t.deg * Math.PI / 180);
     ctx.fillStyle = '#000'; ctx.fillRect(-W / 2, -H / 2, W, H);                                     // black outline
-    ctx.fillStyle = 'rgb(' + FILL + ')'; ctx.fillRect(-W / 2 + STROKE, -H / 2 + STROKE, W - 2 * STROKE, H - 2 * STROKE);  // green fill
+    ctx.fillStyle = dragged && dragged.i === i && !dragged.ok ? '#d40000' : 'rgb(' + FILL + ')';    // red where it can't go
+    ctx.fillRect(-W / 2 + STROKE, -H / 2 + STROKE, W - 2 * STROKE, H - 2 * STROKE);
     ctx.restore();
-   }
+   });
   }
 }
 // Make a brand-new random layout and show it.
 function regenerate() {
   tiles = generate(settings()); sprites = null; draw();
+  $('status').textContent = count();
+}
+// The running total, shown after every change.
+function count() {
   const nl = tiles.filter(t => t.kind === 'L').length;
-  $('status').textContent = tiles.length + ' tiles: ' + nl + ' long, ' + (tiles.length - nl) + ' short';
+  return tiles.length + ' tiles: ' + nl + ' long, ' + (tiles.length - nl) + ' short';
+}
+// True when a tile may sit at its spot: clear of walls, joints and furniture, and of every other tile
+// (skip = the index of the tile being moved).
+function fits(t, skip) {
+  const p = corners(t.x, t.y, t.deg, DIM[t.kind][0], DIM[t.kind][1], 4);
+  return clear(t.x, t.y, t.deg, t.kind) && !tiles.some((k, j) => j !== skip && (k.x - t.x) ** 2 + (k.y - t.y) ** 2 < 4900 &&
+    overlap(p, corners(k.x, k.y, k.deg, DIM[k.kind][0], DIM[k.kind][1], 4)));
+}
+let dragged = null;                                   // { i, x, y, ok }: the tile being moved
+function removeTile(i) {
+  const k = tiles[i].kind; tiles.splice(i, 1); sprites = null; draw();
+  $('status').textContent = 'Removed a ' + (k === 'L' ? 'long' : 'short') + ' tile. ' + count();
+}
+function addTile(x, y) {
+  const t = { x, y, deg: direction(x, y, Math.random() * 2 - 1, settings().maxTilt), kind: $('addKind').value };
+  if (!fits(t)) { $('status').textContent = 'No room for a tile there: it would touch a wall, a joint, furniture or another tile.'; return; }
+  tiles.push(t); sprites = null; draw();
+  $('status').textContent = 'Added a ' + (t.kind === 'L' ? 'long' : 'short') + ' tile. ' + count();
 }
 // Redo one room: lay out a whole fresh floor with the current settings and take only its tiles in that
 // room, so the room gets the same density and entrance build-up as a full regenerate. Tiles elsewhere
@@ -620,8 +649,7 @@ function regenerateRoom() {
   const added = generate(settings()).filter(t => inRoom(room, t.x, t.y) &&
     !edge.some(k => (k.x - t.x) ** 2 + (k.y - t.y) ** 2 < 4900 && overlap(poly(t), k.p)));
   tiles = kept.concat(added); sprites = null; draw();
-  const nl = tiles.filter(t => t.kind === 'L').length;
-  $('status').textContent = room + ': ' + added.length + ' new tiles. ' + tiles.length + ' tiles in all: ' + nl + ' long, ' + (tiles.length - nl) + ' short';
+  $('status').textContent = room + ': ' + added.length + ' new tiles. ' + count();
 }
 // Redistribute: take the tile under a click and put one of the same size somewhere else in the same room,
 // picked the way a full regenerate picks spots (same density, direction and rules), at least about 2 feet
@@ -856,32 +884,64 @@ $('zoom').oninput = () => {
 };
 $('room').innerHTML = '<option value="">Choose a room</option>' + Object.keys(GROUPS).concat(Object.keys(ROOMS)).map(n => '<option>' + n + '</option>').join('');
 $('room').onchange = draw; $('regenRoom').onclick = regenerateRoom;
-$('wand').onclick = () => {
-  const on = $('wand').getAttribute('aria-pressed') !== 'true';
-  $('wand').setAttribute('aria-pressed', on); document.body.classList.toggle('wand', on);
-  $('status').textContent = on ? 'Click a tile to move it. Press Redistribute again to stop.' : '';
+// The plan tools: one at a time; pressing the one that is on turns it off.
+const TOOL_HELP = { wand: 'Click a tile to send it elsewhere in its room.', move: 'Drag a tile. It turns red where it can\'t go.',
+  remove: 'Click a tile to remove it.', add: 'Click the plan to add a tile.' };
+let tool = null;
+for (const btn of document.querySelectorAll('[data-tool]')) btn.onclick = () => {
+  tool = tool === btn.dataset.tool ? null : btn.dataset.tool;
+  for (const o of document.querySelectorAll('[data-tool]')) { o.setAttribute('aria-pressed', o.dataset.tool === tool); document.body.classList.toggle(o.dataset.tool, o.dataset.tool === tool); }
+  $('status').textContent = tool ? TOOL_HELP[tool] + ' Press ' + btn.textContent + ' again to stop.' : count();
 };
 for (const b of boxes) {
   let drag = null, down = null;
   // A click that did not move picks the room under it, or with Redistribute on, moves the tile under it;
   // a drag only pans.
+  const toDoc = e => { const r = b.firstElementChild.getBoundingClientRect();
+    return { x: CROP.x + (e.clientX - r.left) / r.width * CROP.w, y: CROP.y + (e.clientY - r.top) / r.height * CROP.h, reach: Math.max(25, 12 * CROP.w / r.width) }; };
   b.addEventListener('click', e => {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
-    const cv = b.firstElementChild, r = cv.getBoundingClientRect();
-    const x = CROP.x + (e.clientX - r.left) / r.width * CROP.w, y = CROP.y + (e.clientY - r.top) / r.height * CROP.h;
-    if (document.body.classList.contains('wand')) { const i = tileAt(x, y, Math.max(25, 12 * CROP.w / r.width)); if (i >= 0) redistribute(i); return; }
+    const { x, y, reach } = toDoc(e);
+    if (tool === 'wand') { const i = tileAt(x, y, reach); if (i >= 0) redistribute(i); return; }
+    if (tool === 'remove') { const i = tileAt(x, y, reach); if (i >= 0) removeTile(i); return; }
+    if (tool === 'add') { addTile(x, y); return; }
+    if (tool === 'move') return;
     const room = roomAt(x, y);
     if (room) { $('room').value = room; draw(); }
   });
   b.addEventListener('pointerdown', e => {
     down = { x: e.clientX, y: e.clientY };
+    if (tool === 'move') {
+      const p = toDoc(e), i = tileAt(p.x, p.y, p.reach);
+      if (i < 0) return;
+      dragged = { i, x: tiles[i].x, y: tiles[i].y, dx: tiles[i].x - p.x, dy: tiles[i].y - p.y, ok: true };
+      b.setPointerCapture(e.pointerId); e.preventDefault();
+      return;
+    }
     if (!b.classList.contains('zoomed') || e.pointerType !== 'mouse') return;
     drag = { x: e.clientX, y: e.clientY, l: b.scrollLeft, t: b.scrollTop };
     b.setPointerCapture(e.pointerId); b.classList.add('dragging');
   });
+  let frame = 0;
+  b.addEventListener('pointermove', e => {
+    if (!dragged || frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0; if (!dragged) return;
+      const p = toDoc(e), t = tiles[dragged.i];
+      t.x = p.x + dragged.dx; t.y = p.y + dragged.dy; dragged.ok = fits(t, dragged.i); draw();
+    });
+  });
+  b.addEventListener('pointerup', () => {
+    if (!dragged) return;
+    const t = tiles[dragged.i];
+    if (!fits(t, dragged.i)) { t.x = dragged.x; t.y = dragged.y; $('status').textContent = 'A tile can\'t go there; it went back. ' + count(); }
+    else $('status').textContent = 'Moved a tile. ' + count();
+    dragged = null; sprites = null; draw();
+  });
   b.addEventListener('pointermove', e => { if (drag) { b.scrollLeft = drag.l - (e.clientX - drag.x); b.scrollTop = drag.t - (e.clientY - drag.y); } });
   const end = () => { drag = null; b.classList.remove('dragging'); };
-  b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
+  b.addEventListener('pointerup', end);
+  b.addEventListener('pointercancel', () => { end(); if (dragged) { Object.assign(tiles[dragged.i], { x: dragged.x, y: dragged.y }); dragged = null; draw(); } });
   b.addEventListener('scroll', () => { for (const o of boxes) if (o !== b && o.scrollLeft !== b.scrollLeft) o.scrollLeft = b.scrollLeft; });
 }
 plans.finish.src = $('planData').textContent.trim();
