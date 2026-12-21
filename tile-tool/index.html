@@ -131,7 +131,7 @@
       <p>The PSD and PNG are the tiles alone on the full 12319 &times; 8794 pixel canvas, so they line up with the plan file.</p>
       <p>PSD: open it, then Layer &gt; Duplicate Group on &ldquo;tile scatter&rdquo; and pick the plan file as the destination.</p>
       <p>PNG: File &gt; Place Embedded into the plan file and accept without moving it.</p>
-      <p>11&times;17 sheets: a PDF with one page per area at 1/2&Prime; = 1&prime;-0&Prime;, each room&rsquo;s tile count in red. Print at actual size, landscape.</p>
+      <p>11&times;17 sheets: a PDF with the primary suite, the living room and the guest house on a page each at 1/2&Prime; = 1&prime;-0&Prime;, each room&rsquo;s tile count in red. Print at actual size, landscape.</p>
     </div>
   </div>
 
@@ -565,7 +565,10 @@ const ROOMS = {
   'Bedroom 3': [[8345, 95, 9460, 960]],
   'Bath 3': [[8750, 960, 9460, 1530]]
 };
-const inRoom = (name, x, y) => ROOMS[name].some(r => x - CROP.x >= r[0] && x - CROP.x < r[2] && y - CROP.y >= r[1] && y - CROP.y < r[3]);
+// Groups of rooms that can be picked and regenerated as a whole.
+const GROUPS = { 'Primary suite': ['Bedroom 1', 'W.I.C.', 'Bath 1'], 'Guest house': ['Library', 'Kitchenette', 'Entry', 'Bedroom 3', 'Bath 3'] };
+const rectsOf = name => GROUPS[name] ? GROUPS[name].flatMap(n => ROOMS[n]) : ROOMS[name];
+const inRoom = (name, x, y) => rectsOf(name).some(r => x - CROP.x >= r[0] && x - CROP.x < r[2] && y - CROP.y >= r[1] && y - CROP.y < r[3]);
 const roomAt = (x, y) => Object.keys(ROOMS).find(n => inRoom(n, x, y));
 // Each plan has its own canvas; every tile is drawn on both, at the same spot in each.
 const SHEETS = [{ img: plans.joint, view: 'jointView' }, { img: plans.finish, view: 'finishView' }];
@@ -586,7 +589,7 @@ function draw() {
    if (room) {                                        // the picked room, tinted under the tiles
      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#06c';
      ctx.globalAlpha = 0.15;
-     for (const r of ROOMS[room]) ctx.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+     for (const r of rectsOf(room)) ctx.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
      ctx.globalAlpha = 1;
    }
    for (const t of tiles) {
@@ -721,10 +724,13 @@ async function downloadPdf() {
   $('status').textContent = 'PDF saved (' + tiles.length + ' tiles).';
 }
 // ================= 11x17 PLACEMENT SHEETS =================
-// One landscape 11x17 page per area of the finish plan, at twice the drawing's scale (1/2" = 1'-0"),
-// with every room's tile count in large red text. Areas are plan-picture x ranges.
-const AREAS = [[85, 1800], [1800, 3760], [3760, 5160], [5160, 6890], [7560, 9460]];
-const areaOf = px => { let best = 0, bd = Infinity; AREAS.forEach(([a, b], i) => { const d = px < a ? a - px : px >= b ? px - b + 1 : 0; if (d < bd) { bd = d; best = i; } }); return best; };
+// One landscape 11x17 page per area, at twice the drawing's scale (1/2" = 1'-0"), with tile counts in
+// large red text. crop is in plan-picture pixels; each count is [label, rooms, optional part of them].
+const SHEET_AREAS = [
+  { name: 'Primary suite', crop: [55, 65, 1830, 1560], counts: [['Bedroom 1', ['Bedroom 1']], ['W.I.C.', ['W.I.C.']], ['Bath 1', ['Bath 1']], ['Hall 1', ['Hall'], [1140, 1220, 1800, 1530]]] },
+  { name: 'Living room', crop: [2735, 65, 3790, 1250], counts: [['Living', ['Living']]] },
+  { name: 'Guest house', crop: [7530, 65, 9490, 1560], counts: [['Library', ['Library', 'Kitchenette']], ['Bedroom 3', ['Bedroom 3']], ['Entry', ['Entry']], ['Bath 3', ['Bath 3']]] }
+];
 // The room a tile is in; one just outside every room rectangle goes to the nearest room, so the counts add up.
 function roomOf(x, y) {
   const found = roomAt(x, y); if (found) return found;
@@ -756,19 +762,18 @@ function labelSpot(rects, bw, bh) {
 }
 async function downloadSheets() {
   const DPI = 300, PW = 17 * DPI, PH = 11 * DPI, K = 2;   // plan pixels are 1/4" scale at 300 ppi; doubled = 1/2"
-  const Y0 = 65, Y1 = 1560, PAD = 30, M = 75, TOP = 190, RED = '#d40000';
+  const M = 75, TOP = 190, RED = '#d40000';
   const FONT = px => 'bold ' + px + 'px Helvetica, Arial, sans-serif';
-  const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH;
   const ctx = cv.getContext('2d'), pages = [];
-  const where = tiles.map(t => ({ t, area: areaOf(t.x - CROP.x), room: roomOf(t.x, t.y) }));
-  for (const [n, [a, b]] of AREAS.entries()) {
-    $('status').textContent = 'Building sheet ' + (n + 1) + ' of ' + AREAS.length + '...'; await pause();
-    const x0 = a - PAD, x1 = b + PAD, ox = (PW - (x1 - x0) * K) / 2;
+  const where = tiles.map(t => ({ t, room: roomOf(t.x, t.y), px: t.x - CROP.x, py: t.y - CROP.y }));
+  for (const [n, area] of SHEET_AREAS.entries()) {
+    $('status').textContent = 'Building sheet ' + (n + 1) + ' of ' + SHEET_AREAS.length + '...'; await pause();
+    const [x0, y0, x1, y1] = area.crop, ox = (PW - (x1 - x0) * K) / 2;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, PW, PH);
     // The plan and its tiles.
-    ctx.save(); ctx.beginPath(); ctx.rect(ox, TOP, (x1 - x0) * K, (Y1 - Y0) * K); ctx.clip();
-    ctx.setTransform(K, 0, 0, K, ox - x0 * K, TOP - Y0 * K);
+    ctx.save(); ctx.beginPath(); ctx.rect(ox, TOP, (x1 - x0) * K, (y1 - y0) * K); ctx.clip();
+    ctx.setTransform(K, 0, 0, K, ox - x0 * K, TOP - y0 * K);
     ctx.drawImage(plans.finish, 0, 0);
     for (const t of tiles) {
       const W = DIM[t.kind][0], H = DIM[t.kind][1];
@@ -778,33 +783,32 @@ async function downloadSheets() {
       ctx.restore();
     }
     ctx.restore();
-    // Each room's count, in the room. Rooms that run across sheets (the hall) count only their part here.
-    const here = where.filter(w => w.area === n);
+    // Each count, in its room.
     ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round';
-    for (const [name, rects] of Object.entries(ROOMS)) {
-      const part = rects.map(r => [Math.max(r[0], a), r[1], Math.min(r[2], b), r[3]]).filter(r => r[0] < r[2]);
-      if (!part.length) continue;
-      const mine = here.filter(w => w.room === name), nl = mine.filter(w => w.t.kind === 'L').length;
-      const lines = [[name, 70], [plural(mine.length, 'TILE'), 160], [nl + ' long, ' + (mine.length - nl) + ' short', 70]];
+    let total = 0, totalLong = 0;
+    for (const [label, rooms, part] of area.counts) {
+      const inPart = w => !part || (w.px >= part[0] && w.px < part[2] && w.py >= part[1] && w.py < part[3]);
+      const mine = where.filter(w => rooms.includes(w.room) && inPart(w)), nl = mine.filter(w => w.t.kind === 'L').length;
+      total += mine.length; totalLong += nl;
+      const lines = [[label, 70], [mine.length + (mine.length === 1 ? ' TILE' : ' TILES'), 160], [nl + ' long, ' + (mine.length - nl) + ' short', 70]];
       let bw = 0; for (const [s, px] of lines) { ctx.font = FONT(px); bw = Math.max(bw, ctx.measureText(s).width); }
-      const bh = 70 + 20 + 160 + 20 + 70, [lx, ly] = labelSpot(part, (bw + 40) / K, (bh + 40) / K);
-      let y = TOP + (ly - Y0) * K + 20; const x = ox + (lx - x0) * K + (bw + 40) / 2;
+      const bh = 70 + 20 + 160 + 20 + 70, [lx, ly] = labelSpot(part ? [part] : rooms.flatMap(r => ROOMS[r]), (bw + 40) / K, (bh + 40) / K);
+      let y = TOP + (ly - y0) * K + 20; const x = ox + (lx - x0) * K + (bw + 40) / 2;
       for (const [s, px] of lines) {
         ctx.font = FONT(px); ctx.lineWidth = px / 5; ctx.strokeStyle = '#fff'; ctx.strokeText(s, x, y);
         ctx.fillStyle = RED; ctx.fillText(s, x, y); y += px + 20;
       }
     }
-    // Heading: which sheet, and this sheet's total.
-    const nl = here.filter(w => w.t.kind === 'L').length;
+    // Heading: which area, and its total.
     ctx.textBaseline = 'alphabetic'; ctx.font = FONT(64);
     ctx.textAlign = 'left'; ctx.fillStyle = '#000';
-    ctx.fillText('WOODY ROW HOUSE TILE PLACEMENT  ·  SHEET ' + (n + 1) + ' OF ' + AREAS.length + '  ·  ' + tiles.length + '-TILE LAYOUT  ·  1/2" = 1\'-0"', M, M + 64);
+    ctx.fillText('WOODY ROW HOUSE TILE PLACEMENT  ·  ' + area.name.toUpperCase() + '  ·  ' + tiles.length + '-TILE LAYOUT  ·  1/2" = 1\'-0"', M, M + 64);
     ctx.textAlign = 'right'; ctx.fillStyle = RED;
-    ctx.fillText(plural(here.length, 'tile') + ' on this sheet: ' + nl + ' long (6×2), ' + (here.length - nl) + ' short (4×2)', PW - M, M + 64);
+    ctx.fillText(total + ' tiles on this sheet: ' + totalLong + ' long (6×2), ' + (total - totalLong) + ' short (4×2)', PW - M, M + 64);
     pages.push({ w: 1224, h: 792, images: [{ jpg: await jpeg(cv), pw: PW, ph: PH, x: 0, y: 0, w: 1224, h: 792 }] });
   }
   save(makePdf(pages), 'woody-row-tile-sheets-11x17-' + tiles.length + '.pdf', 'application/pdf');
-  $('status').textContent = '11x17 sheets saved (' + AREAS.length + ' pages, ' + tiles.length + ' tiles).';
+  $('status').textContent = '11x17 sheets saved (' + SHEET_AREAS.length + ' pages, ' + tiles.length + ' tiles).';
 }
 // Wire up the buttons and the zoom slider, then show a first layout once both plan pictures load.
 $('regen').onclick = regenerate; $('psd').onclick = downloadPsd; $('png').onclick = downloadPng; $('pdf').onclick = downloadPdf; $('dxf').onclick = downloadDxf; $('sheets').onclick = downloadSheets;
@@ -819,7 +823,7 @@ $('zoom').oninput = () => {
     b.scrollLeft = fx * cv.offsetWidth - b.clientWidth / 2; b.scrollTop = fy * cv.offsetHeight - b.clientHeight / 2;
   }
 };
-$('room').innerHTML = '<option value="">Choose a room</option>' + Object.keys(ROOMS).map(n => '<option>' + n + '</option>').join('');
+$('room').innerHTML = '<option value="">Choose a room</option>' + Object.keys(GROUPS).concat(Object.keys(ROOMS)).map(n => '<option>' + n + '</option>').join('');
 $('room').onchange = draw; $('regenRoom').onclick = regenerateRoom;
 $('wand').onclick = () => {
   const on = $('wand').getAttribute('aria-pressed') !== 'true';
