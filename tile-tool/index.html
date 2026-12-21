@@ -790,14 +790,14 @@ async function downloadSheets(plan, kind) {
     };
     clip(() => ctx.drawImage(plan, 0, 0));
     // The counts, under the plan's room names; the joint plan has no names, so it gets them in black.
-    // Text is set by the height of its capitals (39 plan pixels, like the plan's names).
-    const CAP = 39 * K, PX = CAP / 0.72, GAP = 14 * K, at = (px, py) => [ox + (px - x0) * K, TOP + (py - y0) * K];
+    // Text is set by the height of its capitals in plan pixels: 39 for names, like the plan's, 26 for counts.
+    const NAME = 39, COUNT = 26, GAP = 12, at = (px, py) => [ox + (px - x0) * K, TOP + (py - y0) * K];
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
-    const write = (s, px, py, colour, bold) => {
+    const write = (s, px, py, cap, colour, bold) => {
       const [x, y] = at(px, py);
-      ctx.font = (bold ? 'bold ' : '') + PX + 'px Helvetica, Arial, sans-serif';
-      ctx.lineWidth = 10; ctx.strokeStyle = '#fff'; ctx.strokeText(s, x, y + CAP);
-      ctx.fillStyle = colour; ctx.fillText(s, x, y + CAP);
+      ctx.font = (bold ? 'bold ' : '') + cap * K / 0.72 + 'px Helvetica, Arial, sans-serif';
+      ctx.lineWidth = 10; ctx.strokeStyle = '#fff'; ctx.strokeText(s, x, y + cap * K);
+      ctx.fillStyle = colour; ctx.fillText(s, x, y + cap * K);
       return ctx.measureText(s).width / K;
     };
     let total = 0, totalLong = 0;
@@ -805,19 +805,19 @@ async function downloadSheets(plan, kind) {
       const inPart = w => !part || (w.px >= part[0] && w.px < part[2] && w.py >= part[1] && w.py < part[3]);
       const mine = where.filter(w => rooms.includes(w.room) && inPart(w)), nl = mine.filter(w => w.t.kind === 'L').length;
       total += mine.length; totalLong += nl;
-      const lines = ['TILES ' + mine.length, nl + ' LONG / ' + (mine.length - nl) + ' SHORT'];
+      const lines = ['Tiles ' + mine.length, nl + ' long / ' + (mine.length - nl) + ' short'];
       let [cx, top, under] = name || [];
       if (!name) {                                    // room without a name on the plan: find it a spot
-        ctx.font = 'bold ' + PX + 'px Helvetica, Arial, sans-serif';
-        const w = Math.max(...lines.map(s => ctx.measureText(s).width)) / K + 20, h = 39 * 3 + 14 + 2 * GAP / K + 30;
+        ctx.font = 'bold ' + NAME * K / 0.72 + 'px Helvetica, Arial, sans-serif';
+        const w = Math.max(...lines.map(s => ctx.measureText(s).width)) / K + 20, h = NAME + 11 + 2 * (GAP + COUNT) + 30;
         const [lx, ly] = labelSpot([part], w, h);
-        cx = lx + w / 2; top = ly + 10; under = top + 39 + 11;
+        cx = lx + w / 2; top = ly + 10; under = top + NAME + 11;
       }
       if (!name || plan !== plans.finish) {           // the name itself, underlined like the plan's
-        const w = write(label.toUpperCase(), cx, top, '#000', false), [ux, uy] = at(cx - w / 2, under - 3);
+        const w = write(label.toUpperCase(), cx, top, NAME, '#000', false), [ux, uy] = at(cx - w / 2, under - 3);
         ctx.fillStyle = '#000'; ctx.fillRect(ux, uy, w * K, 3 * K);
       }
-      lines.forEach((s, i) => write(s, cx, under + GAP / K + i * (39 + GAP / K), RED, true));
+      lines.forEach((s, i) => write(s, cx, under + GAP + i * (COUNT + GAP), COUNT, RED, true));
     }
     // The tiles go over the text.
     clip(() => {
