@@ -103,6 +103,7 @@
         <button class="btn-outline" id="png">Download transparent PNG</button>
         <button class="btn-outline" id="dxf">Download DXF</button>
         <button class="btn-outline" id="sheets">Download 11&times;17 sheets</button>
+        <button class="btn-outline" id="sheetsJoint">Download 11&times;17 sheets, joint plan</button>
         <p class="status" id="status"></p>
       </div>
     </div>
@@ -131,7 +132,7 @@
       <p>The PSD and PNG are the tiles alone on the full 12319 &times; 8794 pixel canvas, so they line up with the plan file.</p>
       <p>PSD: open it, then Layer &gt; Duplicate Group on &ldquo;tile scatter&rdquo; and pick the plan file as the destination.</p>
       <p>PNG: File &gt; Place Embedded into the plan file and accept without moving it.</p>
-      <p>11&times;17 sheets: a PDF with the primary suite, the living room and the guest house on a page each at 1/2&Prime; = 1&prime;-0&Prime;, each room&rsquo;s tile count in red. Print at actual size, landscape.</p>
+      <p>11&times;17 sheets: a PDF with the primary suite, the living room and the guest house on a page each at 1/2&Prime; = 1&prime;-0&Prime;, each room&rsquo;s tile count in red. The joint plan version is the same on the control joint plan, without the furniture. Print at actual size, landscape.</p>
     </div>
   </div>
 
@@ -725,11 +726,21 @@ async function downloadPdf() {
 }
 // ================= 11x17 PLACEMENT SHEETS =================
 // One landscape 11x17 page per area, at twice the drawing's scale (1/2" = 1'-0"), with tile counts in
-// large red text. crop is in plan-picture pixels; each count is [label, rooms, optional part of them].
+// large red text. crop is in plan-picture pixels. Each count: label, the rooms it counts, a part of them
+// (else all of it), where its text goes (else the emptiest spot in the rooms), and whether the text is turned.
 const SHEET_AREAS = [
-  { name: 'Primary suite', crop: [55, 65, 1830, 1560], counts: [['Bedroom 1', ['Bedroom 1']], ['W.I.C.', ['W.I.C.']], ['Bath 1', ['Bath 1']], ['Hall 1', ['Hall'], [1140, 1220, 1800, 1530]]] },
-  { name: 'Living room', crop: [2735, 65, 3790, 1250], counts: [['Living', ['Living']]] },
-  { name: 'Guest house', crop: [7530, 65, 9490, 1560], counts: [['Library', ['Library', 'Kitchenette']], ['Bedroom 3', ['Bedroom 3']], ['Entry', ['Entry']], ['Bath 3', ['Bath 3']]] }
+  { name: 'Primary suite', crop: [55, 65, 1830, 1560], counts: [
+    { label: 'Bedroom 1', rooms: ['Bedroom 1'], spot: [271, 481, 747, 979] },                // the bed
+    { label: 'W.I.C.', rooms: ['W.I.C.'], spot: [85, 1075, 375, 1355] },                     // the left dresser
+    { label: 'Bath 1', rooms: ['Bath 1'], spot: [1165, 175, 1605, 405] },                    // the shower
+    { label: 'Hall 1', rooms: ['Hall'], part: [1140, 1220, 1800, 1530] }] },
+  { name: 'Living room', crop: [2735, 65, 3790, 1250], counts: [
+    { label: 'Living', rooms: ['Living'], spot: [3091, 995, 3645, 1220] }] },                // the bottom couch
+  { name: 'Guest house', crop: [7530, 65, 9490, 1560], counts: [
+    { label: 'Library', rooms: ['Library', 'Kitchenette'], spot: [7670, 105, 8340, 325] },   // the day bed
+    { label: 'Bedroom 3', rooms: ['Bedroom 3'], spot: [8800, 405, 9270, 895] },              // the bed
+    { label: 'Entry', rooms: ['Entry'], spot: [8480, 1409, 8750, 1505] },                    // the bench
+    { label: 'Bath 3', rooms: ['Bath 3'], spot: [9246, 995, 9480, 1505], turn: true }] }     // the shower
 ];
 // The room a tile is in; one just outside every room rectangle goes to the nearest room, so the counts add up.
 function roomOf(x, y) {
@@ -760,7 +771,7 @@ function labelSpot(rects, bw, bh) {
   const r = rects.reduce((m, q) => (q[2] - q[0]) * (q[3] - q[1]) > (m[2] - m[0]) * (m[3] - m[1]) ? q : m);
   return [(r[0] + r[2] - bw) / 2, (r[1] + r[3] - bh) / 2];
 }
-async function downloadSheets() {
+async function downloadSheets(plan, kind) {
   const DPI = 300, PW = 17 * DPI, PH = 11 * DPI, K = 2;   // plan pixels are 1/4" scale at 300 ppi; doubled = 1/2"
   const M = 75, TOP = 190, RED = '#d40000';
   const FONT = px => 'bold ' + px + 'px Helvetica, Arial, sans-serif';
@@ -774,7 +785,7 @@ async function downloadSheets() {
     // The plan and its tiles.
     ctx.save(); ctx.beginPath(); ctx.rect(ox, TOP, (x1 - x0) * K, (y1 - y0) * K); ctx.clip();
     ctx.setTransform(K, 0, 0, K, ox - x0 * K, TOP - y0 * K);
-    ctx.drawImage(plans.finish, 0, 0);
+    ctx.drawImage(plan, 0, 0);
     for (const t of tiles) {
       const W = DIM[t.kind][0], H = DIM[t.kind][1];
       ctx.save(); ctx.translate(t.x - CROP.x, t.y - CROP.y); ctx.rotate(t.deg * Math.PI / 180);
@@ -786,18 +797,23 @@ async function downloadSheets() {
     // Each count, in its room.
     ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round';
     let total = 0, totalLong = 0;
-    for (const [label, rooms, part] of area.counts) {
+    for (const { label, rooms, part, spot, turn } of area.counts) {
       const inPart = w => !part || (w.px >= part[0] && w.px < part[2] && w.py >= part[1] && w.py < part[3]);
       const mine = where.filter(w => rooms.includes(w.room) && inPart(w)), nl = mine.filter(w => w.t.kind === 'L').length;
       total += mine.length; totalLong += nl;
       const lines = [[label, 70], [mine.length + (mine.length === 1 ? ' TILE' : ' TILES'), 160], [nl + ' long, ' + (mine.length - nl) + ' short', 70]];
       let bw = 0; for (const [s, px] of lines) { ctx.font = FONT(px); bw = Math.max(bw, ctx.measureText(s).width); }
-      const bh = 70 + 20 + 160 + 20 + 70, [lx, ly] = labelSpot(part ? [part] : rooms.flatMap(r => ROOMS[r]), (bw + 40) / K, (bh + 40) / K);
-      let y = TOP + (ly - y0) * K + 20; const x = ox + (lx - x0) * K + (bw + 40) / 2;
+      bw += 40; const bh = 70 + 20 + 160 + 20 + 70 + 40;
+      const w = (turn ? bh : bw) / K, h = (turn ? bw : bh) / K;
+      const [lx, ly] = labelSpot(spot ? [spot] : part ? [part] : rooms.flatMap(r => ROOMS[r]), w, h);
+      ctx.save(); ctx.translate(ox + (lx + w / 2 - x0) * K, TOP + (ly + h / 2 - y0) * K);
+      if (turn) ctx.rotate(-Math.PI / 2);
+      let y = -bh / 2 + 20;
       for (const [s, px] of lines) {
-        ctx.font = FONT(px); ctx.lineWidth = px / 5; ctx.strokeStyle = '#fff'; ctx.strokeText(s, x, y);
-        ctx.fillStyle = RED; ctx.fillText(s, x, y); y += px + 20;
+        ctx.font = FONT(px); ctx.lineWidth = px / 5; ctx.strokeStyle = '#fff'; ctx.strokeText(s, 0, y);
+        ctx.fillStyle = RED; ctx.fillText(s, 0, y); y += px + 20;
       }
+      ctx.restore();
     }
     // Heading: which area, and its total.
     ctx.textBaseline = 'alphabetic'; ctx.font = FONT(64);
@@ -807,11 +823,11 @@ async function downloadSheets() {
     ctx.fillText(total + ' tiles on this sheet: ' + totalLong + ' long (6×2), ' + (total - totalLong) + ' short (4×2)', PW - M, M + 64);
     pages.push({ w: 1224, h: 792, images: [{ jpg: await jpeg(cv), pw: PW, ph: PH, x: 0, y: 0, w: 1224, h: 792 }] });
   }
-  save(makePdf(pages), 'woody-row-tile-sheets-11x17-' + tiles.length + '.pdf', 'application/pdf');
+  save(makePdf(pages), 'woody-row-tile-sheets-11x17-' + kind + '-' + tiles.length + '.pdf', 'application/pdf');
   $('status').textContent = '11x17 sheets saved (' + SHEET_AREAS.length + ' pages, ' + tiles.length + ' tiles).';
 }
 // Wire up the buttons and the zoom slider, then show a first layout once both plan pictures load.
-$('regen').onclick = regenerate; $('psd').onclick = downloadPsd; $('png').onclick = downloadPng; $('pdf').onclick = downloadPdf; $('dxf').onclick = downloadDxf; $('sheets').onclick = downloadSheets;
+$('regen').onclick = regenerate; $('psd').onclick = downloadPsd; $('png').onclick = downloadPng; $('pdf').onclick = downloadPdf; $('dxf').onclick = downloadDxf; $('sheets').onclick = () => downloadSheets(plans.finish, 'finish'); $('sheetsJoint').onclick = () => downloadSheets(plans.joint, 'joints');
 // Zoom both plans together, holding the middle of the view in place; past 100% a plan can be
 // dragged around like Photoshop's hand tool, and the two stay scrolled to the same spot.
 const boxes = [...document.querySelectorAll('.plan-box')];
