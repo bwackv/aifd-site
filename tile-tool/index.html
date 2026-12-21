@@ -728,21 +728,21 @@ async function downloadPdf() {
 // One landscape 11x17 page per area, at twice the drawing's scale (1/2" = 1'-0"). Under each room's name
 // on the plan go its tile counts in red, the same size as the name. crop is in plan-picture pixels. Each
 // count: label, the rooms it counts, a part of them (else all of it), and where the plan's name for it sits
-// (middle, top of the letters, bottom of the underline). Hall 1 has no name on the plan, so it gets one,
+// (middle, top of the letters, bottom of the underline) on the finish plan and on the joint plan. Hall 1 has no name on the plan, so it gets one,
 // on the emptiest stretch of its part.
 const SHEET_AREAS = [
   { name: 'Primary suite', crop: [55, 65, 1830, 1560], counts: [
-    { label: 'Bedroom 1', rooms: ['Bedroom 1'], at: [811, 301, 351] },
-    { label: 'W.I.C.', rooms: ['W.I.C.'], at: [746, 1412, 1463] },
-    { label: 'Bath 1', rooms: ['Bath 1'], at: [1524, 769, 819] },
+    { label: 'Bedroom 1', rooms: ['Bedroom 1'], at: [811, 301, 351], joint: [823, 358, 409] },
+    { label: 'W.I.C.', rooms: ['W.I.C.'], at: [746, 1412, 1463], joint: [301, 1282, 1332] },
+    { label: 'Bath 1', rooms: ['Bath 1'], at: [1524, 769, 819], joint: [1455, 831, 880] },
     { label: 'Hall 1', rooms: ['Hall'], part: [1140, 1220, 1800, 1530] }] },
   { name: 'Living room', crop: [2735, 65, 3790, 1250], counts: [
-    { label: 'Living', rooms: ['Living'], at: [3042, 520, 599] }] },
+    { label: 'Living', rooms: ['Living'], at: [3042, 520, 599], joint: [3070, 860, 937] }] },
   { name: 'Guest house', crop: [7530, 65, 9490, 1560], counts: [
-    { label: 'Library', rooms: ['Library', 'Kitchenette'], at: [7810, 402, 451] },
-    { label: 'Bedroom 3', rooms: ['Bedroom 3'], at: [9032, 266, 317] },
-    { label: 'Entry', rooms: ['Entry'], at: [8201, 1268, 1317] },
-    { label: 'Bath 3', rooms: ['Bath 3'], at: [8945, 1197, 1247] }] }
+    { label: 'Library', rooms: ['Library', 'Kitchenette'], at: [7810, 402, 451], joint: [7816, 360, 410] },
+    { label: 'Bedroom 3', rooms: ['Bedroom 3'], at: [9032, 266, 317], joint: [9096, 359, 410] },
+    { label: 'Entry', rooms: ['Entry'], at: [8201, 1268, 1317], joint: [8526, 1268, 1317] },
+    { label: 'Bath 3', rooms: ['Bath 3'], at: [8945, 1197, 1247], joint: [8946, 1271, 1321] }] }
 ];
 // The room a tile is in; one just outside every room rectangle goes to the nearest room, so the counts add up.
 function roomOf(x, y) {
@@ -789,7 +789,7 @@ async function downloadSheets(plan, kind) {
       ctx.setTransform(K, 0, 0, K, ox - x0 * K, TOP - y0 * K); f(); ctx.restore();
     };
     clip(() => ctx.drawImage(plan, 0, 0));
-    // The counts, under the plan's room names; the joint plan has no names, so it gets them in black.
+    // The counts, under the plan's room names.
     // Text is set by the height of its capitals in plan pixels: 39 for names, like the plan's, 26 for counts.
     const NAME = 39, COUNT = 26, GAP = 12, at = (px, py) => [ox + (px - x0) * K, TOP + (py - y0) * K];
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
@@ -801,7 +801,8 @@ async function downloadSheets(plan, kind) {
       return ctx.measureText(s).width / K;
     };
     let total = 0, totalLong = 0;
-    for (const { label, rooms, part, at: name } of area.counts) {
+    for (const { label, rooms, part, at: onFinish, joint } of area.counts) {
+      const name = plan === plans.finish ? onFinish : joint;
       const inPart = w => !part || (w.px >= part[0] && w.px < part[2] && w.py >= part[1] && w.py < part[3]);
       const mine = where.filter(w => rooms.includes(w.room) && inPart(w)), nl = mine.filter(w => w.t.kind === 'L').length;
       total += mine.length; totalLong += nl;
@@ -813,7 +814,7 @@ async function downloadSheets(plan, kind) {
         const [lx, ly] = labelSpot([part], w, h);
         cx = lx + w / 2; top = ly + 10; under = top + NAME + 11;
       }
-      if (!name || plan !== plans.finish) {           // the name itself, underlined like the plan's
+      if (!name) {                                    // the name itself, underlined like the plan's
         const w = write(label.toUpperCase(), cx, top, NAME, '#000', false), [ux, uy] = at(cx - w / 2, under - 3);
         ctx.fillStyle = '#000'; ctx.fillRect(ux, uy, w * K, 3 * K);
       }
