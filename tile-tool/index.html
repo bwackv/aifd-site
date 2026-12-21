@@ -725,22 +725,24 @@ async function downloadPdf() {
   $('status').textContent = 'PDF saved (' + tiles.length + ' tiles).';
 }
 // ================= 11x17 PLACEMENT SHEETS =================
-// One landscape 11x17 page per area, at twice the drawing's scale (1/2" = 1'-0"), with tile counts in
-// large red text. crop is in plan-picture pixels. Each count: label, the rooms it counts, a part of them
-// (else all of it), where its text goes (else the emptiest spot in the rooms), and whether the text is turned.
+// One landscape 11x17 page per area, at twice the drawing's scale (1/2" = 1'-0"). Under each room's name
+// on the plan go its tile counts in red, the same size as the name. crop is in plan-picture pixels. Each
+// count: label, the rooms it counts, a part of them (else all of it), and where the plan's name for it sits
+// (middle, top of the letters, bottom of the underline). Hall 1 has no name on the plan, so it gets one,
+// on the emptiest stretch of its part.
 const SHEET_AREAS = [
   { name: 'Primary suite', crop: [55, 65, 1830, 1560], counts: [
-    { label: 'Bedroom 1', rooms: ['Bedroom 1'], spot: [271, 481, 747, 979] },                // the bed
-    { label: 'W.I.C.', rooms: ['W.I.C.'], spot: [85, 1075, 375, 1355] },                     // the left dresser
-    { label: 'Bath 1', rooms: ['Bath 1'], spot: [1165, 175, 1605, 405] },                    // the shower
+    { label: 'Bedroom 1', rooms: ['Bedroom 1'], at: [811, 301, 351] },
+    { label: 'W.I.C.', rooms: ['W.I.C.'], at: [746, 1412, 1463] },
+    { label: 'Bath 1', rooms: ['Bath 1'], at: [1524, 769, 819] },
     { label: 'Hall 1', rooms: ['Hall'], part: [1140, 1220, 1800, 1530] }] },
   { name: 'Living room', crop: [2735, 65, 3790, 1250], counts: [
-    { label: 'Living', rooms: ['Living'], spot: [3091, 995, 3645, 1220] }] },                // the bottom couch
+    { label: 'Living', rooms: ['Living'], at: [3042, 520, 599] }] },
   { name: 'Guest house', crop: [7530, 65, 9490, 1560], counts: [
-    { label: 'Library', rooms: ['Library', 'Kitchenette'], spot: [7670, 105, 8340, 325] },   // the day bed
-    { label: 'Bedroom 3', rooms: ['Bedroom 3'], spot: [8800, 405, 9270, 895] },              // the bed
-    { label: 'Entry', rooms: ['Entry'], spot: [8480, 1409, 8750, 1505] },                    // the bench
-    { label: 'Bath 3', rooms: ['Bath 3'], spot: [9246, 995, 9480, 1505], turn: true }] }     // the shower
+    { label: 'Library', rooms: ['Library', 'Kitchenette'], at: [7810, 402, 451] },
+    { label: 'Bedroom 3', rooms: ['Bedroom 3'], at: [9032, 266, 317] },
+    { label: 'Entry', rooms: ['Entry'], at: [8201, 1268, 1317] },
+    { label: 'Bath 3', rooms: ['Bath 3'], at: [8945, 1197, 1247] }] }
 ];
 // The room a tile is in; one just outside every room rectangle goes to the nearest room, so the counts add up.
 function roomOf(x, y) {
@@ -782,39 +784,51 @@ async function downloadSheets(plan, kind) {
     $('status').textContent = 'Building sheet ' + (n + 1) + ' of ' + SHEET_AREAS.length + '...'; await pause();
     const [x0, y0, x1, y1] = area.crop, ox = (PW - (x1 - x0) * K) / 2;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, PW, PH);
-    // The plan and its tiles.
-    ctx.save(); ctx.beginPath(); ctx.rect(ox, TOP, (x1 - x0) * K, (y1 - y0) * K); ctx.clip();
-    ctx.setTransform(K, 0, 0, K, ox - x0 * K, TOP - y0 * K);
-    ctx.drawImage(plan, 0, 0);
-    for (const t of tiles) {
-      const W = DIM[t.kind][0], H = DIM[t.kind][1];
-      ctx.save(); ctx.translate(t.x - CROP.x, t.y - CROP.y); ctx.rotate(t.deg * Math.PI / 180);
-      ctx.fillStyle = '#000'; ctx.fillRect(-W / 2, -H / 2, W, H);
-      ctx.fillStyle = 'rgb(' + FILL + ')'; ctx.fillRect(-W / 2 + STROKE, -H / 2 + STROKE, W - 2 * STROKE, H - 2 * STROKE);
-      ctx.restore();
-    }
-    ctx.restore();
-    // Each count, in its room.
-    ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineJoin = 'round';
+    const clip = f => {
+      ctx.save(); ctx.beginPath(); ctx.rect(ox, TOP, (x1 - x0) * K, (y1 - y0) * K); ctx.clip();
+      ctx.setTransform(K, 0, 0, K, ox - x0 * K, TOP - y0 * K); f(); ctx.restore();
+    };
+    clip(() => ctx.drawImage(plan, 0, 0));
+    // The counts, under the plan's room names; the joint plan has no names, so it gets them in black.
+    // Text is set by the height of its capitals (39 plan pixels, like the plan's names).
+    const CAP = 39 * K, PX = CAP / 0.72, GAP = 14 * K, at = (px, py) => [ox + (px - x0) * K, TOP + (py - y0) * K];
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
+    const write = (s, px, py, colour, bold) => {
+      const [x, y] = at(px, py);
+      ctx.font = (bold ? 'bold ' : '') + PX + 'px Helvetica, Arial, sans-serif';
+      ctx.lineWidth = 10; ctx.strokeStyle = '#fff'; ctx.strokeText(s, x, y + CAP);
+      ctx.fillStyle = colour; ctx.fillText(s, x, y + CAP);
+      return ctx.measureText(s).width / K;
+    };
     let total = 0, totalLong = 0;
-    for (const { label, rooms, part, spot, turn } of area.counts) {
+    for (const { label, rooms, part, at: name } of area.counts) {
       const inPart = w => !part || (w.px >= part[0] && w.px < part[2] && w.py >= part[1] && w.py < part[3]);
       const mine = where.filter(w => rooms.includes(w.room) && inPart(w)), nl = mine.filter(w => w.t.kind === 'L').length;
       total += mine.length; totalLong += nl;
-      const lines = [[label, 70], [mine.length + (mine.length === 1 ? ' TILE' : ' TILES'), 160], [nl + ' long, ' + (mine.length - nl) + ' short', 70]];
-      let bw = 0; for (const [s, px] of lines) { ctx.font = FONT(px); bw = Math.max(bw, ctx.measureText(s).width); }
-      bw += 40; const bh = 70 + 20 + 160 + 20 + 70 + 40;
-      const w = (turn ? bh : bw) / K, h = (turn ? bw : bh) / K;
-      const [lx, ly] = labelSpot(spot ? [spot] : part ? [part] : rooms.flatMap(r => ROOMS[r]), w, h);
-      ctx.save(); ctx.translate(ox + (lx + w / 2 - x0) * K, TOP + (ly + h / 2 - y0) * K);
-      if (turn) ctx.rotate(-Math.PI / 2);
-      let y = -bh / 2 + 20;
-      for (const [s, px] of lines) {
-        ctx.font = FONT(px); ctx.lineWidth = px / 5; ctx.strokeStyle = '#fff'; ctx.strokeText(s, 0, y);
-        ctx.fillStyle = RED; ctx.fillText(s, 0, y); y += px + 20;
+      const lines = ['TILES ' + mine.length, nl + ' LONG / ' + (mine.length - nl) + ' SHORT'];
+      let [cx, top, under] = name || [];
+      if (!name) {                                    // room without a name on the plan: find it a spot
+        ctx.font = 'bold ' + PX + 'px Helvetica, Arial, sans-serif';
+        const w = Math.max(...lines.map(s => ctx.measureText(s).width)) / K + 20, h = 39 * 3 + 14 + 2 * GAP / K + 30;
+        const [lx, ly] = labelSpot([part], w, h);
+        cx = lx + w / 2; top = ly + 10; under = top + 39 + 11;
       }
-      ctx.restore();
+      if (!name || plan !== plans.finish) {           // the name itself, underlined like the plan's
+        const w = write(label.toUpperCase(), cx, top, '#000', false), [ux, uy] = at(cx - w / 2, under - 3);
+        ctx.fillStyle = '#000'; ctx.fillRect(ux, uy, w * K, 3 * K);
+      }
+      lines.forEach((s, i) => write(s, cx, under + GAP / K + i * (39 + GAP / K), RED, true));
     }
+    // The tiles go over the text.
+    clip(() => {
+      for (const t of tiles) {
+        const W = DIM[t.kind][0], H = DIM[t.kind][1];
+        ctx.save(); ctx.translate(t.x - CROP.x, t.y - CROP.y); ctx.rotate(t.deg * Math.PI / 180);
+        ctx.fillStyle = '#000'; ctx.fillRect(-W / 2, -H / 2, W, H);
+        ctx.fillStyle = 'rgb(' + FILL + ')'; ctx.fillRect(-W / 2 + STROKE, -H / 2 + STROKE, W - 2 * STROKE, H - 2 * STROKE);
+        ctx.restore();
+      }
+    });
     // Heading: which area, and its total.
     ctx.textBaseline = 'alphabetic'; ctx.font = FONT(64);
     ctx.textAlign = 'left'; ctx.fillStyle = '#000';
