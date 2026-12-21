@@ -82,7 +82,7 @@
   <div class="band">
     <div class="rail">
       <p class="sec"><span class="num">01</span>Layout</p>
-      <p class="note">Change a number, then press Regenerate. To redo one room, pick it from the list or click it on a plan, then press Regenerate room. Press Redistribute, then click a tile to send it somewhere else. Move tile drags a tile, Remove tile takes one out, Add tile puts one where you click. Zoomed in, drag a plan to move around.</p>
+      <p class="note">Change a number, then press Regenerate. To redo one room, pick it from the list or click it on a plan, then press Regenerate room. Lock room keeps a room as it is when you press Regenerate. Press Redistribute, then click a tile to send it somewhere else. Move tile drags a tile, Remove tile takes one out, Add tile puts one where you click. Zoomed in, drag a plan to move around.</p>
     </div>
     <div class="main">
       <div class="bar">
@@ -96,6 +96,7 @@
       <div class="bar">
         <label>Room<select id="room"></select></label>
         <button class="btn-outline" id="regenRoom">Regenerate room</button>
+        <button class="btn-outline" id="lock">Lock room</button>
         <button class="btn-outline" data-tool="wand" aria-pressed="false">Redistribute</button>
         <button class="btn-outline" data-tool="move" aria-pressed="false">Move tile</button>
         <button class="btn-outline" data-tool="remove" aria-pressed="false">Remove tile</button>
@@ -599,6 +600,9 @@ function draw() {
      for (const r of rectsOf(room)) ctx.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
      ctx.globalAlpha = 1;
    }
+   ctx.fillStyle = '#000'; ctx.globalAlpha = 0.08;     // locked rooms, greyed
+   for (const n of locked) for (const r of rectsOf(n)) ctx.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+   ctx.globalAlpha = 1;
    tiles.forEach((t, i) => {
     const W = DIM[t.kind][0], H = DIM[t.kind][1];
     ctx.save(); ctx.translate(t.x - CROP.x, t.y - CROP.y); ctx.rotate(t.deg * Math.PI / 180);
@@ -610,10 +614,40 @@ function draw() {
   }
 }
 // Make a brand-new random layout and show it.
+// Locked rooms keep their tiles. The rest of the floor is filled from fresh layouts, taking tiles until the
+// total and the long/short split match the settings again.
+const locked = new Set();
+const isLocked = t => [...locked].some(n => inRoom(n, t.x, t.y));
 function regenerate() {
-  tiles = generate(settings()); sprites = null; draw();
-  $('status').textContent = count();
+  const opts = settings();
+  if (!locked.size) tiles = generate(opts);
+  else {
+    const lo = Math.min(opts.minCount, opts.maxCount), hi = Math.max(opts.minCount, opts.maxCount);
+    const N = lo + Math.floor(Math.random() * (hi - lo + 1)), nLong = Math.round(N * opts.longPct / 100);
+    const chosen = tiles.filter(isLocked), poly = t => corners(t.x, t.y, t.deg, DIM[t.kind][0], DIM[t.kind][1], 4);
+    const want = { L: nLong - chosen.filter(t => t.kind === 'L').length, S: N - nLong - chosen.filter(t => t.kind === 'S').length };
+    const placed = chosen.map(t => ({ x: t.x, y: t.y, p: poly(t) }));
+    for (let pass = 0; pass < 6 && (want.L > 0 || want.S > 0); pass++) {
+      for (const t of generate({ ...opts, seed: Math.floor(Math.random() * 4294967296) })) {
+        if (want[t.kind] <= 0 || isLocked(t)) continue;
+        const p = poly(t);
+        if (placed.some(k => (k.x - t.x) ** 2 + (k.y - t.y) ** 2 < 4900 && overlap(p, k.p))) continue;
+        chosen.push(t); placed.push({ x: t.x, y: t.y, p }); want[t.kind]--;
+      }
+    }
+    tiles = chosen;
+  }
+  sprites = null; draw();
+  $('status').textContent = count() + (locked.size ? '. Locked: ' + [...locked].join(', ') : '');
 }
+function toggleLock() {
+  const room = $('room').value;
+  if (!room) { $('status').textContent = 'Pick a room first.'; return; }
+  if (locked.has(room)) locked.delete(room); else locked.add(room);
+  showLock(); draw();
+  $('status').textContent = locked.size ? 'Locked: ' + [...locked].join(', ') : 'Nothing locked.';
+}
+const showLock = () => { $('lock').textContent = locked.has($('room').value) ? 'Unlock room' : 'Lock room'; };
 // The running total, shown after every change.
 function count() {
   const nl = tiles.filter(t => t.kind === 'L').length;
@@ -883,7 +917,7 @@ $('zoom').oninput = () => {
   }
 };
 $('room').innerHTML = '<option value="">Choose a room</option>' + Object.keys(GROUPS).concat(Object.keys(ROOMS)).map(n => '<option>' + n + '</option>').join('');
-$('room').onchange = draw; $('regenRoom').onclick = regenerateRoom;
+$('room').onchange = () => { showLock(); draw(); }; $('regenRoom').onclick = regenerateRoom; $('lock').onclick = toggleLock;
 // The plan tools: one at a time; pressing the one that is on turns it off.
 const TOOL_HELP = { wand: 'Click a tile to send it elsewhere in its room.', move: 'Drag a tile. It turns red where it can\'t go.',
   remove: 'Click a tile to remove it.', add: 'Click the plan to add a tile.' };
@@ -907,7 +941,7 @@ for (const b of boxes) {
     if (tool === 'add') { addTile(x, y); return; }
     if (tool === 'move') return;
     const room = roomAt(x, y);
-    if (room) { $('room').value = room; draw(); }
+    if (room) { $('room').value = room; showLock(); draw(); }
   });
   b.addEventListener('pointerdown', e => {
     down = { x: e.clientX, y: e.clientY };
